@@ -319,7 +319,7 @@ function LostDropZone({ visible, lostKey }: { visible: boolean; lostKey: string 
     <div
       ref={setNodeRef}
       className={clsx(
-        "fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-xl border-2 border-dashed px-8 py-4 text-sm font-medium transition md:bottom-6",
+        "fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-xl border-2 border-dashed px-8 py-4 text-sm font-medium transition md:bottom-6",
         visible ? "opacity-100" : "pointer-events-none opacity-0",
         isOver ? "border-red-500 bg-red-50 text-red-700" : "border-stone-400 bg-white/95 text-stone-600",
       )}

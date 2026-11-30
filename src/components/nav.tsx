@@ -71,18 +71,38 @@ export function Nav({ duplicateCount, overdueCount }: { duplicateCount: number; 
           <SideLink i={{ href: "/meer", label: "Account", icon: "◎" }} />
         </div>
       </aside>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        {MOBILE.map((i) => (
-          <Link key={i.href} href={i.href} className={clsx("relative flex flex-col items-center py-2 text-[11px]", active(i.href) ? "text-stone-900" : "text-stone-500")}>
-            <span className="text-lg leading-5">{i.icon}</span>
-            {i.label}
-            {badge(i.href) > 0 && <span className="absolute right-2 top-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{badge(i.href)}</span>}
-          </Link>
-        ))}
+      <nav
+        aria-label="Onderdelen (telefoon)"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_8px_rgba(0,0,0,0.04)] md:hidden"
+      >
+        {MOBILE.map((i) => {
+          const on = active(i.href);
+          return (
+            <Link
+              key={i.href}
+              href={i.href}
+              aria-current={on ? "page" : undefined}
+              className={clsx("relative flex flex-col items-center gap-1 pb-2 pt-2.5 text-xs", on ? "font-semibold text-stone-900" : "text-stone-500")}
+            >
+              {/* Streep bovenaan het actieve tabblad */}
+              <span className={clsx("absolute inset-x-3 top-0 h-1 rounded-b-full", on ? "bg-brand" : "bg-transparent")} />
+              <span
+                className={clsx(
+                  "flex h-9 w-14 items-center justify-center rounded-full text-2xl leading-none transition-colors",
+                  on ? "bg-brand text-white" : "text-stone-500",
+                )}
+              >
+                {i.icon}
+              </span>
+              {i.label}
+              {badge(i.href) > 0 && <span className="absolute right-1.5 top-1.5 rounded-full bg-red-600 px-1.5 text-[11px] font-medium text-white">{badge(i.href)}</span>}
+            </Link>
+          );
+        })}
       </nav>
       <Link
         href="/klanten/nieuw"
-        className="fixed bottom-20 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-2xl text-white shadow-lg md:hidden"
+        className="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-2xl text-white shadow-lg md:hidden"
         aria-label="Nieuwe klant"
       >
         +

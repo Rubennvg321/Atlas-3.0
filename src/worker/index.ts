@@ -15,6 +15,7 @@ import { deliverPending, liveSender } from "../server/notify";
 import { planArrivalRequests, retryArrivalMails } from "../server/arrival";
 import { planTaskReminders } from "../server/task-reminders";
 import { planEvaluationRequests } from "../server/evaluations";
+import { refreshQuoteSpecs } from "../server/traject-specs";
 
 /**
  * Achtergrondproces: draait elke 30 seconden en start synchronisaties die aan
@@ -52,7 +53,17 @@ async function tick() {
     }
     const wefact = await getIntegration(db, "wefact");
     if (wefact?.encryptedTokens && isDue(wefact)) {
-      await runTracked(db, "wefact", "incremental", INTERVALS.wefact, async () => syncWefact(db, liveWefact(decrypt(wefact.encryptedTokens!))));
+      await runTracked(db, "wefact", "incremental", INTERVALS.wefact, async () => {
+        const wf = liveWefact(decrypt(wefact.encryptedTokens!));
+        const n = await syncWefact(db, wf);
+        // Trapkenmerken (treden, zijkanten, verlichting) uit de offerte-PDF's lezen.
+        try {
+          await refreshQuoteSpecs(db, wf);
+        } catch (e) {
+          console.error("trapkenmerken:", e);
+        }
+        return n;
+      });
     }
     if (isDue(await getIntegration(db, "dagelijks"))) {
       await runTracked(db, "dagelijks", "daily", INTERVALS.dagelijks, async () => {

@@ -78,6 +78,13 @@
       "when": 1796310798923,
       "tag": "0010_project_evaluaties",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796311512412,
+      "tag": "0011_trap_kenmerken",
+      "breakpoints": true
     }
   ]
 }

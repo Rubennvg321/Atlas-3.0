@@ -13,6 +13,10 @@ export const NOTIFICATION_TYPES = {
     label: "Taak bereikt zijn datum/tijd",
     description: "Op het gekozen tijdstip, of om 08:00 als de taak alleen een datum heeft.",
   },
+  evaluatie: {
+    label: "Project evalueren op de laatste montagedag",
+    description: "Op de avond van de laatste montagedag: hoe is het project bevallen (5 gezichtjes, planning en notitie)?",
+  },
   test: { label: "Testmelding", description: "Alleen via de knop 'Testmelding sturen'.", hidden: true },
 } as const satisfies Record<string, { label: string; description: string; hidden?: boolean }>;
 

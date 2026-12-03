@@ -11,6 +11,7 @@ const SECTIONS = [
   { href: "/taken", label: "Taken", icon: "✓" },
   { href: "/klanten", label: "Klanten", icon: "☺" },
   { href: "/dubbels", label: "Mogelijk dubbel", icon: "⧉" },
+  { href: "/evaluaties", label: "Evaluaties", icon: "☆" },
 ];
 const SYSTEM = [
   { href: "/meldingen", label: "Meldingen", icon: "⚑" },
@@ -32,7 +33,7 @@ const MOBILE = [
 export function Nav({ duplicateCount, overdueCount }: { duplicateCount: number; overdueCount: number }) {
   const path = usePathname();
   const active = (href: string) =>
-    path === href || path.startsWith(href + "/") || (href === "/meer" && ["/import", "/instellingen", "/meer", "/koppelingen", "/meldingen"].some((p) => path.startsWith(p)));
+    path === href || path.startsWith(href + "/") || (href === "/meer" && ["/import", "/instellingen", "/meer", "/koppelingen", "/meldingen", "/evaluaties"].some((p) => path.startsWith(p)));
   const badge = (href: string) => (href === "/dubbels" ? duplicateCount : href === "/taken" ? overdueCount : 0);
   const SideLink = ({ i }: { i: { href: string; label: string; icon: string } }) => (
     <Link

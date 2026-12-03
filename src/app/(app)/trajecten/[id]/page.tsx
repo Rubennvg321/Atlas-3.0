@@ -13,6 +13,7 @@ import { openProposals } from "@/server/automation";
 import { displayName } from "@/lib/normalize";
 import { QuotePdfLink } from "@/components/quote-pdf-link";
 import { CopyButton } from "@/components/copy-button";
+import { getEvaluation, PLANNING, RATINGS } from "@/server/evaluations";
 import { LinkQuoteByNumber } from "@/components/link-quote";
 
 const MELDINGEN: Record<string, { text: string; tone: string }> = {
@@ -28,7 +29,8 @@ export default async function TrajectPage({ params, searchParams }: { params: Pr
   const d = await getTrajectDetail(getDb(), id);
   if (!d || d.traject.deletedAt) notFound();
   const { traject: t, customer: c } = d;
-  const [finance, proposals] = await Promise.all([getTrajectFinance(getDb(), id), openProposals(getDb(), id)]);
+  const [finance, proposals, evaluation] = await Promise.all([getTrajectFinance(getDb(), id), openProposals(getDb(), id), getEvaluation(getDb(), id)]);
+  const evalRating = evaluation ? RATINGS.find((r) => r.value === evaluation.rating) : null;
   const stage = d.stages.find((s) => s.key === t.stage);
   const hasSite = !!(t.siteStreet || t.sitePostcode);
   const address = hasSite
@@ -198,6 +200,30 @@ export default async function TrajectPage({ params, searchParams }: { params: Pr
                 })),
               }}
             />
+          </Card>
+
+          <Card
+            title="Evaluatie"
+            actions={
+              <Link href={`/trajecten/${t.id}/evaluatie`} className="text-xs text-stone-600 underline">
+                {evaluation ? "Aanpassen" : "Invullen"}
+              </Link>
+            }
+          >
+            {evaluation && evalRating ? (
+              <div className="text-sm">
+                <p className="flex items-center gap-2">
+                  <span className="text-2xl">{evalRating.emoji}</span>
+                  <span className="font-medium">{evalRating.label}</span>
+                  {evaluation.planning && <span className="text-stone-500">· {PLANNING[evaluation.planning as keyof typeof PLANNING]}</span>}
+                </p>
+                {evaluation.note && <p className="mt-1 whitespace-pre-line text-stone-700">{evaluation.note}</p>}
+              </div>
+            ) : (
+              <p className="text-sm text-stone-500">
+                Nog niet ingevuld. Op de avond van de laatste montagedag krijg je hiervoor een melding.
+              </p>
+            )}
           </Card>
 
           <Card title="Afspraken">

@@ -71,6 +71,13 @@
       "when": 1795589149147,
       "tag": "0009_taak_meldingen",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796310798923,
+      "tag": "0010_project_evaluaties",
+      "breakpoints": true
     }
   ]
 }

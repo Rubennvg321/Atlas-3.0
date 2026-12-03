@@ -586,3 +586,32 @@ export const arrivalRequests = pgTable(
   },
   (t) => [uniqueIndex("arrival_traject_date_uq").on(t.trajectId, t.montageDate), index("arrival_status_idx").on(t.status)],
 );
+
+/**
+ * Evaluatie na afloop van een project: op de laatste montagedag 's avonds een melding
+ * "Hoe is dit project bevallen?" met 5 gezichtjes (1 = rood … 5 = groen), de planning
+ * (te krap / precies goed / ruim) en een notitie. Eén per traject; later aan te passen.
+ */
+export const projectEvaluations = pgTable(
+  "project_evaluations",
+  {
+    id: id(),
+    trajectId: uuid("traject_id")
+      .notNull()
+      .references(() => trajects.id),
+    rating: integer("rating").notNull(),
+    planning: text("planning"), // te_krap | precies_goed | ruim
+    note: text("note"),
+    /** Montagedagen en laatste montagedag op het moment van invullen (voor het overzicht). */
+    montageDays: integer("montage_days"),
+    lastMontageDay: text("last_montage_day"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("project_evaluations_traject_uq").on(t.trajectId),
+    check("project_evaluations_rating_chk", sql`${t.rating} between 1 and 5`),
+    check("project_evaluations_planning_chk", sql`${t.planning} is null or ${t.planning} in ('te_krap','precies_goed','ruim')`),
+  ],
+);

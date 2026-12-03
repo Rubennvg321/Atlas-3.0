@@ -14,6 +14,7 @@ import { getIntegration, isDue, runTracked, type Provider } from "../server/inte
 import { deliverPending, liveSender } from "../server/notify";
 import { planArrivalRequests, retryArrivalMails } from "../server/arrival";
 import { planTaskReminders } from "../server/task-reminders";
+import { planEvaluationRequests } from "../server/evaluations";
 
 /**
  * Achtergrondproces: draait elke 30 seconden en start synchronisaties die aan
@@ -71,6 +72,8 @@ async function tick() {
     try {
       // Taken die nu hun datum/tijd bereiken (elke ronde, dus op ongeveer 30 seconden nauwkeurig).
       await planTaskReminders(db);
+      // Laatste montagedag, 's avonds: "Hoe is dit project bevallen?"
+      await planEvaluationRequests(db);
       await deliverPending(db, await liveSender(db));
     } catch (e) {
       console.error("meldingen:", e);

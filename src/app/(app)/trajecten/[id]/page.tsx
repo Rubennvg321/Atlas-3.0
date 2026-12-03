@@ -15,6 +15,8 @@ import { QuotePdfLink } from "@/components/quote-pdf-link";
 import { CopyButton } from "@/components/copy-button";
 import { getEvaluation, PLANNING, RATINGS } from "@/server/evaluations";
 import { LinkQuoteByNumber } from "@/components/link-quote";
+import { TrapSpecs } from "@/components/trap-specs";
+import { getSpecs } from "@/server/traject-specs";
 
 const MELDINGEN: Record<string, { text: string; tone: string }> = {
   nieuw: { text: "Nieuwe klant en traject aangemaakt.", tone: "bg-emerald-50 text-emerald-800" },
@@ -29,7 +31,12 @@ export default async function TrajectPage({ params, searchParams }: { params: Pr
   const d = await getTrajectDetail(getDb(), id);
   if (!d || d.traject.deletedAt) notFound();
   const { traject: t, customer: c } = d;
-  const [finance, proposals, evaluation] = await Promise.all([getTrajectFinance(getDb(), id), openProposals(getDb(), id), getEvaluation(getDb(), id)]);
+  const [finance, proposals, evaluation, specs] = await Promise.all([
+    getTrajectFinance(getDb(), id),
+    openProposals(getDb(), id),
+    getEvaluation(getDb(), id),
+    getSpecs(getDb(), id),
+  ]);
   const evalRating = evaluation ? RATINGS.find((r) => r.value === evaluation.rating) : null;
   const stage = d.stages.find((s) => s.key === t.stage);
   const hasSite = !!(t.siteStreet || t.sitePostcode);
@@ -199,6 +206,29 @@ export default async function TrajectPage({ params, searchParams }: { params: Pr
                   documents: p.documents.map((doc) => ({ id: doc.id, kind: doc.kind, filename: doc.filename, source: doc.source })),
                 })),
               }}
+            />
+          </Card>
+
+          <Card title="Trap">
+            <TrapSpecs
+              trajectId={t.id}
+              hasQuote={d.quotes.some((q) => q.wefactId || q.number)}
+              specs={
+                specs
+                  ? {
+                      treden: specs.treden,
+                      stootborden: specs.stootborden,
+                      wangen: specs.wangen,
+                      verlichting: specs.verlichting,
+                      lampen: specs.lampen,
+                      leuning: specs.leuning,
+                      openTrap: specs.openTrap,
+                      extras: specs.extras ?? [],
+                      source: specs.source,
+                      quoteNumber: d.quotes.find((q) => q.id === specs.quoteId)?.number ?? null,
+                    }
+                  : null
+              }
             />
           </Card>
 

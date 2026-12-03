@@ -7,6 +7,8 @@ import { Card, PageHeader } from "@/components/server-ui";
 import { EvaluationForm } from "@/components/evaluation-form";
 import { getEvaluation } from "@/server/evaluations";
 import { montageDays } from "@/lib/montage-days";
+import { getSpecs } from "@/server/traject-specs";
+import { specsLabel } from "@/lib/quote-specs";
 
 export const metadata = { title: "Project evalueren" };
 
@@ -25,7 +27,7 @@ export default async function EvaluatiePage({ params }: { params: Promise<{ id: 
     .from(appointments)
     .where(and(eq(appointments.trajectId, id), eq(appointments.kind, "montage"), eq(appointments.status, "gepland"), isNull(appointments.deletedAt)));
   const days = montageDays(apps.map((a) => ({ startsAt: a.startsAt, endsAt: a.endsAt, allDay: a.allDay })));
-  const e = await getEvaluation(db, id);
+  const [e, specs] = await Promise.all([getEvaluation(db, id), getSpecs(db, id)]);
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -43,6 +45,7 @@ export default async function EvaluatiePage({ params }: { params: Promise<{ id: 
             {days.length} montagedag{days.length === 1 ? "" : "en"}: {days.map(fmt).join(", ")}
           </p>
         )}
+        {specs && <p className="mt-1 text-sm text-stone-600">Trap: {specsLabel(specs)}</p>}
       </Card>
       <Card>
         <EvaluationForm trajectId={id} initial={e ? { rating: e.rating, planning: e.planning, note: e.note } : null} />

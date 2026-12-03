@@ -615,3 +615,36 @@ export const projectEvaluations = pgTable(
     check("project_evaluations_planning_chk", sql`${t.planning} is null or ${t.planning} in ('te_krap','precies_goed','ruim')`),
   ],
 );
+
+/**
+ * Kenmerken van de trap per traject (uit de offerte gelezen of met de hand ingevuld).
+ * source "handmatig" wordt nooit door het automatisch inlezen overschreven.
+ */
+export const trajectSpecs = pgTable(
+  "traject_specs",
+  {
+    id: id(),
+    trajectId: uuid("traject_id")
+      .notNull()
+      .references(() => trajects.id),
+    treden: integer("treden"),
+    stootborden: integer("stootborden"),
+    uitlooptrede: boolean("uitlooptrede").notNull().default(false),
+    wangen: integer("wangen").notNull().default(0),
+    verlichting: boolean("verlichting").notNull().default(false),
+    lampen: integer("lampen"),
+    leuning: boolean("leuning").notNull().default(false),
+    openTrap: boolean("open_trap").notNull().default(false),
+    extras: jsonb("extras").$type<string[]>().notNull().default([]),
+    source: text("source").notNull().default("offerte"), // offerte | handmatig
+    /** De offerte waaruit gelezen is (om bij een nieuwe/geaccepteerde offerte opnieuw te lezen). */
+    quoteId: uuid("quote_id").references(() => quotes.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("traject_specs_traject_uq").on(t.trajectId),
+    check("traject_specs_source_chk", sql`${t.source} in ('offerte','handmatig')`),
+    check("traject_specs_wangen_chk", sql`${t.wangen} between 0 and 2`),
+  ],
+);

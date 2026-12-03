@@ -5,6 +5,8 @@ import { dayKey, montageDays } from "@/lib/montage-days";
 import { amsterdamTime } from "@/lib/zoned";
 import { DomainError, NotFoundError } from "./errors";
 import { getTrajectFinance } from "./finance";
+import { specsFor } from "./traject-specs";
+import { specsGroup } from "@/lib/quote-specs";
 import { queueNotification } from "./notify";
 import { getSetting } from "./settings";
 import { addTimeline } from "./timeline";
@@ -143,12 +145,39 @@ export async function listEvaluations(db: DbOrTx, limit = 300) {
     .where(isNull(trajects.deletedAt))
     .orderBy(desc(projectEvaluations.lastMontageDay), desc(projectEvaluations.createdAt))
     .limit(limit);
+  const specs = await specsFor(db, rows.map((r) => r.e.trajectId));
   const out = [];
   for (const r of rows) {
     const f = await getTrajectFinance(db, r.e.trajectId);
-    out.push({ ...r, marginPerDay: f.marginPerDay, montageDaysNow: f.montageDays });
+    out.push({ ...r, marginPerDay: f.marginPerDay, montageDaysNow: f.montageDays, specs: specs.get(r.e.trajectId) ?? null });
   }
   return out;
+}
+
+type SpecsLike = { treden: number | null; wangen: number; verlichting: boolean } | null;
+
+/**
+ * Per soort trap (treden · zijkanten · verlichting): aantal projecten, gemiddeld
+ * aantal montagedagen, gemiddelde score en hoe vaak de planning krap/goed/ruim was.
+ * Projecten zonder kenmerken tellen niet mee.
+ */
+export function groupBySpecs(list: { e: { rating: number; planning: string | null; montageDays: number | null }; specs: SpecsLike }[]) {
+  const groups = new Map<string, { key: string; treden: number; items: typeof list }>();
+  for (const x of list) {
+    if (!x.specs?.treden) continue;
+    const key = specsGroup(x.specs);
+    const g = groups.get(key) ?? { key, treden: x.specs.treden, items: [] };
+    g.items.push(x);
+    groups.set(key, g);
+  }
+  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+  return [...groups.values()]
+    .map((g) => {
+      const days = g.items.map((x) => x.e.montageDays).filter((d): d is number => typeof d === "number" && d > 0);
+      const s = summarize(g.items);
+      return { key: g.key, treden: g.treden, n: g.items.length, avgDays: avg(days), minDays: days.length ? Math.min(...days) : null, maxDays: days.length ? Math.max(...days) : null, avgRating: s.avg, planning: s.planning };
+    })
+    .sort((a, b) => a.treden - b.treden || a.key.localeCompare(b.key));
 }
 
 /** Samenvatting: gemiddelde score en verdeling van de planning. */

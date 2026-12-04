@@ -14,7 +14,7 @@ import {
   streetKey,
   tidyCity,
 } from "@/lib/normalize";
-import { lastNameSimilarity } from "@/lib/matching/similarity";
+import { lastNameInEmail, lastNameSimilarity } from "@/lib/matching/similarity";
 import { getMatchSettings } from "./settings";
 import { addTimeline } from "./timeline";
 
@@ -65,6 +65,17 @@ export async function findCandidateIds(db: DbOrTx, p: MatchProfile, s: MatchSett
   }
   if (p.streetKey && p.houseNumber) {
     conds.push(and(eq(customers.streetKey, p.streetKey), eq(customers.houseNumber, p.houseNumber))!);
+  }
+  // Achternaam van een bestaande klant die in een van de e-mailadressen staat (alleen als er ook
+  // een adres is: op naam alleen komt het nooit boven "Mogelijk dubbel").
+  if (p.postcode || (p.streetKey && p.houseNumber)) {
+    for (const e of p.emails) {
+      const local = e.split("@")[0].toLowerCase().replace(/[^a-z]/g, "");
+      if (local.length < 4) continue;
+      conds.push(
+        sql`exists (select 1 from ${contacts} where ${contacts.customerId} = ${customers.id} and ${contacts.deletedAt} is null and length(regexp_replace(lower(${contacts.lastName}), '[^a-z]', '', 'g')) >= 4 and position(regexp_replace(lower(${contacts.lastName}), '[^a-z]', '', 'g') in ${local}) > 0)`,
+      );
+    }
   }
   if (s.nameOnlyCap >= s.doubtThreshold) {
     for (const n of p.names) {
@@ -372,4 +383,37 @@ export function leadFromForm(f: {
     city: f.city ? tidyCity(f.city) : null,
     message: f.message ?? null,
   };
+}
+
+/**
+ * Klanten met een lopend traject (open of gewonnen) van wie de achternaam in een van
+ * deze e-mailadressen staat, bijv. "bert.tiemessen@…" -> klant Tiemessen.
+ * Alleen bedoeld om een agenda-afspraak te koppelen; nooit om klanten samen te voegen.
+ */
+export async function customersByEmailName(db: DbOrTx, emails: string[], excludeIds: string[] = []): Promise<{ customerId: string; email: string }[]> {
+  if (!emails.length) return [];
+  const rows = await db
+    .select({ customerId: customers.id, displayName: customers.displayName, infix: contacts.infix, lastName: contacts.lastName })
+    .from(customers)
+    .leftJoin(contacts, and(eq(contacts.customerId, customers.id), isNull(contacts.deletedAt)))
+    .where(
+      and(
+        activeCustomer(),
+        sql`exists (select 1 from ${trajects} t join pipeline_stages s on s.key = t.stage where t.customer_id = ${customers.id} and t.deleted_at is null and s.kind in ('open', 'won'))`,
+      ),
+    );
+  const hits = new Map<string, string>();
+  for (const r of rows) {
+    if (excludeIds.includes(r.customerId)) continue;
+    const names: { infix: string | null; lastName: string | null }[] = [splitDutchName(r.displayName)];
+    if (r.lastName) names.push({ infix: r.infix, lastName: r.lastName });
+    for (const e of emails) if (names.some((n) => lastNameInEmail(e, n))) hits.set(r.customerId, e);
+  }
+  return [...hits].map(([customerId, email]) => ({ customerId, email }));
+}
+
+/** Voegt een e-mailadres toe aan een klant als het er nog niet bij staat. Geeft true als het nieuw was. */
+export async function addEmailIfMissing(db: DbOrTx, customerId: string, email: string): Promise<boolean> {
+  const added = await addContactPoints(db, customerId, null, leadFromForm({ email }), false);
+  return added.length > 0;
 }

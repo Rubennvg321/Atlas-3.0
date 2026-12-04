@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MATCH_SETTINGS, decide, scoreMatch, type MatchProfile } from "@/lib/matching/score";
-import { lastNameSimilarity } from "@/lib/matching/similarity";
+import { lastNameInEmail, lastNameSimilarity } from "@/lib/matching/similarity";
 import { normalizeEmail, normalizePhone, normalizePostcode, parseHouseNumber, splitDutchName, streetKey } from "@/lib/normalize";
 
 /** Hulpfunctie: bouw een profiel uit "menselijke" invoer, zoals een formulier die zou geven. */
@@ -183,5 +183,24 @@ describe("straat + huisnummer zonder postcode", () => {
   it("zelfde straat en nummer in een andere plaats is geen match", () => {
     const r = scoreMatch(p({ name: "fam. Jansen", street: "Kerkstraat", nr: "12", city: "Arnhem" }), bestaand);
     expect(r.decision).toBe("none");
+  });
+});
+
+describe("achternaam in e-mailadres", () => {
+  it("herkent de achternaam vóór de @", () => {
+    expect(lastNameInEmail("bert.hendriksen@example.nl", { lastName: "Hendriksen" })).toBe(true);
+    expect(lastNameInEmail("vanbeek1970@example.nl", { infix: "van", lastName: "Beek" })).toBe(true);
+    expect(lastNameInEmail("j.devries-bakker@example.nl", { infix: "de", lastName: "Vries-Bakker" })).toBe(true);
+    expect(lastNameInEmail("info@hendriksen.example.nl", { lastName: "Hendriksen" })).toBe(false);
+    expect(lastNameInEmail("bos@example.nl", { lastName: "Bos" })).toBe(false); // te kort
+    expect(lastNameInEmail("bert@example.nl", { lastName: "Hendriksen" })).toBe(false);
+  });
+
+  it("telt als zwak naamsignaal: samen met hetzelfde adres automatisch, alleen = nooit", () => {
+    const klant = p({ name: "Bert Hendriksen", phone: "0612345670", postcode: "6511 AB", nr: "12" });
+    const opAdres = scoreMatch(p({ email: "bert.hendriksen@example.nl", postcode: "6511AB", nr: "12" }), klant);
+    expect(opAdres.decision).toBe("auto");
+    expect(opAdres.signals.map((s) => s.label)).toContain("Achternaam in e-mailadres (bert.hendriksen@example.nl)");
+    expect(scoreMatch(p({ email: "bert.hendriksen@example.nl" }), klant).decision).toBe("none");
   });
 });

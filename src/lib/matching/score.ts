@@ -1,4 +1,4 @@
-import { lastNameSimilarity } from "./similarity";
+import { lastNameInEmail, lastNameSimilarity } from "./similarity";
 
 /**
  * Matchscore tussen een binnenkomend klantprofiel en een bestaande klant.
@@ -8,7 +8,7 @@ import { lastNameSimilarity } from "./similarity";
  *  - Sterke signalen: adres (postcode + huisnummer), telefoon, e-mail.
  *  - Middel: straat + huisnummer zonder postcode (bv. uit agenda-afspraak),
  *            alleen postcode zonder huisnummer (zoals het websiteformulier soms).
- *  - Zwak:   achternaam (fuzzy). Op naam alleen wordt NOOIT gekoppeld.
+ *  - Zwak:   achternaam (fuzzy, of terug te vinden in het e-mailadres). Op naam alleen wordt NOOIT gekoppeld.
  *  - Verschillende huisnummertoevoeging op hetzelfde adres (12A vs 12B) is een
  *    tegen-signaal: dan nooit automatisch koppelen.
  */
@@ -113,7 +113,11 @@ export function scoreMatch(a: MatchProfile, b: MatchProfile, s: MatchSettings = 
   let bestName = 0;
   for (const na of a.names) for (const nb of b.names) bestName = Math.max(bestName, lastNameSimilarity(na, nb));
   const namePoints = namePointsFor(bestName, w.nameMax);
-  if (namePoints > 0) {
+  // Achternaam van de één staat in het e-mailadres van de ander ("bert.tiemessen@…" ~ Tiemessen).
+  const emailName = email ? null : findEmailName(a, b) ?? findEmailName(b, a);
+  if (emailName && w.nameMax > namePoints) {
+    signals.push({ key: "name", points: w.nameMax, label: `Achternaam in e-mailadres (${emailName})` });
+  } else if (namePoints > 0) {
     signals.push({ key: "name", points: namePoints, label: `Achternaam lijkt (${Math.round(bestName * 100)}%)` });
   }
 
@@ -125,6 +129,11 @@ export function scoreMatch(a: MatchProfile, b: MatchProfile, s: MatchSettings = 
 
   const decision: MatchDecision = score >= s.autoThreshold ? "auto" : score >= s.doubtThreshold ? "doubt" : "none";
   return { score, decision, signals };
+}
+
+function findEmailName(withEmail: MatchProfile, withName: MatchProfile): string | null {
+  for (const e of withEmail.emails) for (const n of withName.names) if (lastNameInEmail(e, n)) return e;
+  return null;
 }
 
 function namePointsFor(sim: number, max: number): number {

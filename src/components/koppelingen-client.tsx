@@ -76,7 +76,7 @@ export function ReviewSettingsForm({ r }: { r: { enabled: boolean; link: string;
       </Field>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="enabled" defaultChecked={r.enabled} className="h-4 w-4 accent-stone-900" />
-        Reviewverzoeken automatisch versturen (2 dagen na de laatste montagedag, herinnering na 7 dagen)
+        Reviewverzoeken automatisch versturen (1 dag na de laatste montagedag, herinnering na 7 dagen)
       </label>
       <FormMessage state={state} />
       {state?.ok && <p className="text-sm text-emerald-700">Opgeslagen.</p>}

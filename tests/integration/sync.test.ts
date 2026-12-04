@@ -426,20 +426,22 @@ describe("dagelijkse controle en reviews", () => {
     expect(await stageOf(r.trajectId!)).toBe("in_uitvoering");
   });
 
-  it("2 dagen na de laatste montagedag een reviewverzoek (één keer), na 7 dagen een herinnering", async () => {
+  it("1 dag na de laatste montagedag een reviewverzoek (één keer), na 7 dagen een herinnering", async () => {
     await reviewsOn();
     const r = await montageTraject();
     const g = fakeGmail([]);
-    await runDaily(db(), g, new Date("2026-12-09T09:00:00Z"));
+    await runDaily(db(), g, new Date("2026-12-08T09:00:00Z"));
     expect(g.sent).toHaveLength(0);
-    await runDaily(db(), g, new Date("2026-12-10T09:00:00Z"));
+    await runDaily(db(), g, new Date("2026-12-09T09:00:00Z"));
     expect(g.sent).toHaveLength(1);
     expect(g.sent[0]).toContain("To: peter@example.nl");
     expect(Buffer.from(g.sent[0].split("\r\n\r\n")[1].replace(/\r\n/g, ""), "base64").toString()).toContain("https://g.page/r/test/review");
     expect(await stageOf(r.trajectId!)).toBe("review_gestuurd");
-    await runDaily(db(), g, new Date("2026-12-11T09:00:00Z"));
+    await runDaily(db(), g, new Date("2026-12-10T09:00:00Z"));
     expect(g.sent).toHaveLength(1);
-    await runDaily(db(), g, new Date("2026-12-17T09:00:00Z"));
+    await runDaily(db(), g, new Date("2026-12-15T09:00:00Z"));
+    expect(g.sent).toHaveLength(1);
+    await runDaily(db(), g, new Date("2026-12-16T09:00:00Z"));
     expect(g.sent).toHaveLength(2);
     await runDaily(db(), g, new Date("2026-12-30T09:00:00Z"));
     expect(g.sent).toHaveLength(2);

@@ -42,7 +42,7 @@ Gele adviesgesprekken, rode montages, afspraak aanmaken vanuit Atlas (nog te bou
 
 ## 8. Reviews
 *"Ik wil iets aanpassen aan de reviewverzoeken."*
-Verzoek 2 dagen na montage, herinnering na 7 dagen, teksten, later Google Business-reviews ophalen.
+Verzoek 1 dag na de laatste montagedag, herinnering na 7 dagen, teksten, later Google Business-reviews ophalen.
 `src/server/daily.ts`, `src/lib/review-schedule.ts`, Koppelingen → Reviewverzoeken
 
 ## 9. WeFact

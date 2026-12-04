@@ -169,9 +169,9 @@ describe("automatische fasewijziging: alleen vooruit", () => {
 });
 
 describe("reviewverzoek en herinnering", () => {
-  it("verzoek 2 dagen na de laatste montagedag", () => {
-    expect(reviewRequestDue("2026-12-08", "2026-12-09")).toBe(false);
-    expect(reviewRequestDue("2026-12-08", "2026-12-10")).toBe(true);
+  it("verzoek 1 dag na de laatste montagedag", () => {
+    expect(reviewRequestDue("2026-12-08", "2026-12-08")).toBe(false);
+    expect(reviewRequestDue("2026-12-08", "2026-12-09")).toBe(true);
     expect(reviewRequestDue(null, "2026-12-10")).toBe(false);
   });
   it("herinnering 7 dagen na het verzoek, alleen als er nog geen review is", () => {

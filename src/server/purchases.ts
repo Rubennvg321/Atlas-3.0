@@ -1,13 +1,14 @@
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { contacts, customers, pipelineStages, purchaseOrders, quotes, trajects } from "@/db/schema";
+import { contactPoints, contacts, customers, pipelineStages, purchaseOrders, quotes, trajects } from "@/db/schema";
 import type { SupplierOrder } from "@/lib/parsers/ppc";
 import type { QuoteAccepted } from "@/lib/parsers/wefact-mail";
-import { lastNameSimilarity } from "@/lib/matching/similarity";
+import { lastNameInEmail, lastNameSimilarity } from "@/lib/matching/similarity";
 import { splitDutchName } from "@/lib/normalize";
 import { applyStageEvent } from "./automation";
 import { DomainError, NotFoundError } from "./errors";
 import { addTimeline } from "./timeline";
+import { nameCustomerFromEmailMatch } from "./customers";
 
 /**
  * Zoekt het lopende traject bij een naam zoals "Fam. Hoedemaker" of
@@ -19,7 +20,7 @@ export async function findTrajectByFamilyName(
   rawName: string | null,
   stageKeys?: string[],
   opts: { stageChangedSince?: Date; withPurchase?: boolean } = {},
-): Promise<{ trajectId: string; customerId: string } | null> {
+): Promise<{ trajectId: string; customerId: string; viaEmail?: boolean } | null> {
   if (!rawName) return null;
   const person = splitDutchName(rawName);
   if (!person.lastName) return null;
@@ -42,20 +43,33 @@ export async function findTrajectByFamilyName(
           : undefined,
       ),
     );
-  const hits = new Map<string, { trajectId: string; customerId: string; sim: number }>();
+  // Klanten zonder naam (bijv. alleen "bert.tiemessen@…"): de naam staat dan vaak in het e-mailadres.
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  const mails = ids.length
+    ? await db
+        .select({ customerId: contactPoints.customerId, email: contactPoints.normalized })
+        .from(contactPoints)
+        .where(and(inArray(contactPoints.customerId, ids), eq(contactPoints.kind, "email"), isNull(contactPoints.deletedAt)))
+    : [];
+  const hits = new Map<string, { trajectId: string; customerId: string; sim: number; viaEmail?: boolean }>();
   for (const r of rows) {
     const fromDisplay = splitDutchName(r.displayName);
-    const sim = Math.max(
+    let sim = Math.max(
       r.lastName ? lastNameSimilarity({ infix: r.infix, lastName: r.lastName }, person) : 0,
       fromDisplay.lastName ? lastNameSimilarity(fromDisplay, person) : 0,
     );
+    let viaEmail = false;
+    if (sim < 0.92 && !r.lastName && mails.some((m) => m.customerId === r.customerId && lastNameInEmail(m.email, person))) {
+      sim = 0.93;
+      viaEmail = true;
+    }
     if (sim >= 0.92) {
       const prev = hits.get(r.trajectId);
-      if (!prev || prev.sim < sim) hits.set(r.trajectId, { trajectId: r.trajectId, customerId: r.customerId, sim });
+      if (!prev || prev.sim < sim) hits.set(r.trajectId, { trajectId: r.trajectId, customerId: r.customerId, sim, viaEmail });
     }
   }
   const list = [...hits.values()].sort((a, b) => b.sim - a.sim);
-  if (list.length === 1) return list[0];
+  if (list.length === 1) return { trajectId: list[0].trajectId, customerId: list[0].customerId, viaEmail: list[0].viaEmail };
   // Meerdere trajecten van dezelfde klant: neem het nieuwste lopende traject niet blind; laat kiezen.
   return null;
 }
@@ -108,7 +122,10 @@ export async function recordSupplierOrder(db: DbOrTx, order: SupplierOrder, opts
         status: match ? "gekoppeld" : "te_koppelen",
       })
       .returning();
-    if (match) await afterLink(tx, p.id, match.trajectId, match.customerId, null);
+    if (match) {
+      if (match.viaEmail) await nameCustomerFromEmailMatch(tx, match.customerId, order.commission);
+      await afterLink(tx, p.id, match.trajectId, match.customerId, null);
+    }
     return { purchase: p, created: true };
   });
 }
@@ -203,6 +220,7 @@ export async function handleQuoteAccepted(db: DbOrTx, q: QuoteAccepted, opts: { 
       const m = await findTrajectByFamilyName(tx, q.customerName);
       trajectId = m?.trajectId ?? null;
       customerId = m?.customerId ?? null;
+      if (m?.viaEmail) await nameCustomerFromEmailMatch(tx, m.customerId, q.customerName);
     }
     if (!trajectId || !customerId) return { matched: false as const };
     if (quote) {
@@ -225,4 +243,28 @@ export async function unlinkedPurchases(db: DbOrTx) {
     .from(purchaseOrders)
     .where(and(eq(purchaseOrders.status, "te_koppelen"), isNull(purchaseOrders.deletedAt)))
     .orderBy(sql`${purchaseOrders.createdAt} desc`);
+}
+
+/**
+ * Probeert orderbevestigingen die nog "te koppelen" zijn opnieuw te koppelen (bijv. omdat
+ * de klant er inmiddels is, of nu herkend wordt via het e-mailadres). Fase alleen vooruit.
+ */
+export async function relinkPurchases(db: DbOrTx): Promise<number> {
+  let n = 0;
+  for (const p of await unlinkedPurchases(db)) {
+    const match = await matchSupplierOrder(db, p.commission);
+    if (!match) continue;
+    await db.transaction(async (tx) => {
+      const done = await tx
+        .update(purchaseOrders)
+        .set({ trajectId: match.trajectId, customerId: match.customerId, status: "gekoppeld" })
+        .where(and(eq(purchaseOrders.id, p.id), eq(purchaseOrders.status, "te_koppelen")))
+        .returning();
+      if (!done.length) return;
+      if (match.viaEmail) await nameCustomerFromEmailMatch(tx, match.customerId, p.commission);
+      await afterLink(tx, p.id, match.trajectId, match.customerId, null);
+      n++;
+    });
+  }
+  return n;
 }

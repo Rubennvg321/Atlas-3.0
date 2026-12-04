@@ -9,7 +9,7 @@ import { parseWefactAccepted } from "@/lib/parsers/wefact-mail";
 import { intakeLead, type IntakeResult } from "../intake";
 import { queueNotification, type NotificationInput } from "../notify";
 import type { LeadInput } from "@/lib/intake/types";
-import { handleQuoteAccepted, recordSupplierOrder } from "../purchases";
+import { handleQuoteAccepted, recordSupplierOrder, relinkPurchases } from "../purchases";
 import { addPurchaseDocument, findPurchaseForInvoice } from "../purchase-documents";
 import { getSetting } from "../settings";
 import { addTimeline } from "../timeline";
@@ -200,6 +200,8 @@ export async function syncSupplierMails(db: DbOrTx, gmail: GmailClient, opts: { 
     n += await syncSupplierInvoices(db, gmail, rule, pdfText);
   }
   n += await backfillOrderDocuments(db, gmail);
+  // Orderbevestigingen die nog "te koppelen" zijn: lukt het nu wel?
+  n += await relinkPurchases(db);
   return n;
 }
 

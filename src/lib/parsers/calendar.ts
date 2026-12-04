@@ -28,7 +28,7 @@ export interface ParsedAddress {
 
 export type CalendarClassification =
   | { kind: "advies"; emails: string[]; address: ParsedAddress | null }
-  | { kind: "montage"; nameCandidates: { name: string; street: string | null; houseNumber: number | null; addition: string | null }[]; address: ParsedAddress | null }
+  | { kind: "montage"; nameCandidates: { name: string; street: string | null; houseNumber: number | null; addition: string | null }[]; address: ParsedAddress | null; emails: string[] }
   | { kind: "overig" };
 
 export function parseLocation(location: string | null): ParsedAddress | null {
@@ -134,7 +134,7 @@ export function classifyEvent(e: CalendarEventInput, rules: CalendarRules): Cale
     return { kind: "advies", emails, address };
   }
   if (colorOk(e.colorId, rules.montage.colorId) && MONTAGE_TITLE.test(title)) {
-    return { kind: "montage", nameCandidates: parseMontageTitle(title), address };
+    return { kind: "montage", nameCandidates: parseMontageTitle(title), address, emails };
   }
   return { kind: "overig" };
 }

@@ -22,7 +22,7 @@ import { cfg, getIntegration, upsertIntegration } from "./state";
  * afspraken (vanaf 30 dagen terug) opnieuw in plaats van alleen wijzigingen,
  * zodat afspraken die eerder gemist zijn alsnog worden herkend.
  */
-const RULES_VERSION = 5; // 5: "Fam.Naam" zonder spatie en "Montage fam. …" herkennen; adviesgesprek op adres van bekende klant koppelen
+const RULES_VERSION = 6; // 6: montage ook via gast-e-mailadres en bij offerte gemaakt. 5: "Fam.Naam" zonder spatie en "Montage fam. …" herkennen; adviesgesprek op adres van bekende klant koppelen
 /** Zo ver terug leest Atlas de agenda bij een volledige ronde (voor al uitgevoerde montages). */
 const LOOKBACK_DAYS = 120;
 /** Oudere adviesgesprekken maken geen nieuwe klant/lead meer aan; ze worden alleen gekoppeld. */
@@ -48,7 +48,12 @@ async function trajectFor(db: DbOrTx, customerId: string) {
 }
 
 /** Montage: probeer elke splitsing "naam | straat" en kies de beste duidelijke match. */
-async function matchMontage(db: DbOrTx, cands: { name: string; street: string | null; houseNumber: number | null; addition: string | null }[], loc: ParsedAddress | null) {
+async function matchMontage(
+  db: DbOrTx,
+  cands: { name: string; street: string | null; houseNumber: number | null; addition: string | null }[],
+  loc: ParsedAddress | null,
+  emails: string[] = [],
+) {
   const s = await getMatchSettings(db);
   let best: { customerId: string; score: number } | null = null;
   let second = 0;
@@ -74,12 +79,17 @@ async function matchMontage(db: DbOrTx, cands: { name: string; street: string | 
   }
   if (best && best.score >= s.autoThreshold && best.score > second) return { customerId: best.customerId, trajectId: null as string | null };
 
+  // Klant als gast uitgenodigd: zelfde e-mailadres, of achternaam in het e-mailadres.
+  const byEmail = await matchByEmails(db, emails);
+  if (byEmail) return { customerId: byEmail, trajectId: null as string | null };
+
   // Geen (bruikbaar) adres in de titel, zoals "Fam. Jonker": koppel op achternaam, maar alleen aan
-  // een traject waarvan de offerte al geaccepteerd is én alleen als er precies één zo'n traject is.
-  const won = (await db.select().from(pipelineStages).where(inArray(pipelineStages.kind, ["won"]))).map((x) => x.key);
-  if (!won.length) return null;
+  // een traject waarvan de offerte gemaakt of geaccepteerd is (een montage plan je pas na de offerte;
+  // niet aan een lead) én alleen als er precies één zo'n traject is.
+  const keys = (await db.select().from(pipelineStages).where(inArray(pipelineStages.kind, ["won"]))).map((x) => x.key);
+  keys.push("offerte_gemaakt");
   for (const c of cands) {
-    const hit = await findTrajectByFamilyName(db, `fam. ${c.name}`, won);
+    const hit = await findTrajectByFamilyName(db, `fam. ${c.name}`, keys);
     if (hit) return { customerId: hit.customerId, trajectId: hit.trajectId as string | null };
   }
   return null;
@@ -102,6 +112,20 @@ async function matchAdvies(db: DbOrTx, emails: string[], address: ParsedAddress 
   // zelfde toevoeging): het gesprek is bij die klant thuis. Anders zou Atlas een naamloze dubbele klant maken.
   if (m.decision === "doubt" && m.doubts.length === 1 && m.doubts[0].result.signals.some((x) => x.key === "email" || x.key === "address"))
     return m.doubts[0].customerId;
+  return matchByEmails(db, emails, excludeIds);
+}
+
+/**
+ * Klant via de e-mailadressen van de gasten: precies één klant met dat e-mailadres, of
+ * precies één klant met een lopend traject van wie de achternaam in het e-mailadres staat.
+ * In dat laatste geval wordt het e-mailadres bij de klant opgeslagen.
+ */
+async function matchByEmails(db: DbOrTx, emails: string[], excludeIds: string[] = []): Promise<string | null> {
+  if (!emails.length) return null;
+  const m = await matchProfile(db, { emails, phones: [], postcode: null, houseNumber: null, addition: null, streetKey: null, city: null, names: [] }, { excludeIds });
+  const exact = [...(m.best ? [m.best] : []), ...m.doubts].filter((c) => c.result.signals.some((x) => x.key === "email"));
+  if (new Set(exact.map((c) => c.customerId)).size === 1) return exact[0].customerId;
+  if (exact.length) return null;
   const byName = await customersByEmailName(db, emails, excludeIds);
   if (byName.length === 1) {
     const { customerId, email } = byName[0];
@@ -137,7 +161,7 @@ export async function processEvent(db: DbOrTx, e: CalendarEvent, own: string[], 
   }
 
   const { startsAt, endsAt, allDay } = times(e);
-  const attendeeEmails = cls.kind === "advies" ? cls.emails : [];
+  const attendeeEmails = cls.emails;
   if (existing && existing.customerId) {
     // Bestaande afspraak: tijd/locatie bijwerken (Google is leidend), koppeling behouden.
     if (existing.googleEtag === e.etag && existing.status === "gepland") return false;
@@ -170,7 +194,7 @@ export async function processEvent(db: DbOrTx, e: CalendarEvent, own: string[], 
       customerId = r.customerId;
     }
   } else {
-    const m = await matchMontage(db, cls.nameCandidates, cls.address);
+    const m = await matchMontage(db, cls.nameCandidates, cls.address, cls.emails);
     customerId = m?.customerId ?? null;
     montageTraject = m?.trajectId ?? null;
   }
@@ -286,7 +310,7 @@ export async function relinkUnlinkedAppointments(db: DbOrTx, now: Date = new Dat
     if (a.kind === "advies") {
       customerId = await matchAdvies(db, a.attendeeEmails, address);
     } else {
-      const m = await matchMontage(db, parseMontageTitle(a.title), address);
+      const m = await matchMontage(db, parseMontageTitle(a.title), address, a.attendeeEmails);
       customerId = m?.customerId ?? null;
       trajectId = m?.trajectId ?? null;
     }

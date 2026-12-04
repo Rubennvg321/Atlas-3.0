@@ -357,6 +357,26 @@ describe("Google Agenda", () => {
     expect(await relinkNamelessAgendaCustomers(db(), new Date("2026-12-04"))).toBe(0);
   });
 
+  it("montage met gast 'bert.hendriksen@…' en zonder bruikbare titel: gekoppeld, kaart naar 'Montage gepland'", async () => {
+    const r = await intakeLead(db(), lead({ name: "Bert Hendriksen", phone: "0612399990" }), { provider: "handmatig", externalId: uid() });
+    await changeStage(db(), { trajectId: r.trajectId!, toStage: "offerte_gemaakt", source: "manual" });
+    await processEvent(
+      db(),
+      { id: "mh1", etag: "1", status: "confirmed", summary: "Fam. zacht", colorId: "11", attendees: [{ email: OWN, self: true }, { email: "bert.hendriksen@example.nl" }], start: { date: "2026-12-14" }, end: { date: "2026-12-16" } },
+      [OWN],
+    );
+    const [a] = await db().select().from(appointments);
+    expect(a.trajectId).toBe(r.trajectId);
+    expect(await stageOf(r.trajectId!)).toBe("montage_gepland");
+  });
+
+  it("montage met alleen een naam koppelt ook als de offerte gemaakt is (nog niet geaccepteerd in Atlas)", async () => {
+    const r = await intakeLead(db(), lead({ name: "Bert Hendriksen", phone: "0612399990" }), { provider: "handmatig", externalId: uid() });
+    await changeStage(db(), { trajectId: r.trajectId!, toStage: "offerte_gemaakt", source: "manual" });
+    await processEvent(db(), { id: "mh2", etag: "1", status: "confirmed", summary: "Fam. Hendriksen zacht", colorId: "11", start: { date: "2026-12-14" }, end: { date: "2026-12-15" } }, []);
+    expect(await stageOf(r.trajectId!)).toBe("montage_gepland");
+  });
+
   it("oud adviesgesprek (> 30 dagen) van een onbekende maakt geen nieuwe lead", async () => {
     const ev = { ...advies("old1", "onbekend@example.nl", ""), start: { dateTime: "2026-01-10T10:00:00+01:00" }, end: { dateTime: "2026-01-10T11:00:00+01:00" } };
     await processEvent(db(), ev, []);

@@ -5,7 +5,7 @@ import { classifyEvent, parseLocation, parseMontageTitle, type ParsedAddress } f
 import { scoreMatch, type MatchProfile } from "@/lib/matching/score";
 import { splitDutchName, streetKey } from "@/lib/normalize";
 import type { LeadInput } from "@/lib/intake/types";
-import { addEmailIfMissing, customersByEmailName, findCandidateIds, loadProfiles, matchProfile, recordDuplicate } from "../customers";
+import { addEmailIfMissing, customersByEmailName, nameCustomerFromEmailMatch, findCandidateIds, loadProfiles, matchProfile, recordDuplicate } from "../customers";
 import { intakeLead } from "../intake";
 import { applyStageEvent } from "../automation";
 import { findOpenTraject, createTraject } from "../trajects";
@@ -90,7 +90,10 @@ async function matchMontage(
   keys.push("offerte_gemaakt");
   for (const c of cands) {
     const hit = await findTrajectByFamilyName(db, `fam. ${c.name}`, keys);
-    if (hit) return { customerId: hit.customerId, trajectId: hit.trajectId as string | null };
+    if (hit) {
+      if (hit.viaEmail) await nameCustomerFromEmailMatch(db, hit.customerId, `fam. ${c.name}`);
+      return { customerId: hit.customerId, trajectId: hit.trajectId as string | null };
+    }
   }
   return null;
 }

@@ -417,3 +417,31 @@ export async function addEmailIfMissing(db: DbOrTx, customerId: string, email: s
   const added = await addContactPoints(db, customerId, null, leadFromForm({ email }), false);
   return added.length > 0;
 }
+
+/**
+ * Klant zonder naam (alleen een e-mailadres als naam) die herkend is omdat de achternaam
+ * uit de agenda/orderbevestiging in zijn e-mailadres staat: vul de naam in.
+ * Doet niets als de klant al een achternaam heeft.
+ */
+export async function nameCustomerFromEmailMatch(db: DbOrTx, customerId: string, rawName: string | null | undefined) {
+  const person = splitDutchName(rawName);
+  if (!person.lastName) return false;
+  const named = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.customerId, customerId), isNull(contacts.deletedAt), sql`${contacts.lastName} is not null`));
+  if (named.length) return false;
+  const [c] = await db.select().from(customers).where(eq(customers.id, customerId));
+  if (!c) return false;
+  await db.insert(contacts).values({ customerId, firstName: null, infix: person.infix, lastName: person.lastName, lastNameKey: lastNameKey(person.lastName), isPrimary: true });
+  const newName = `Fam. ${[person.infix, person.lastName].filter(Boolean).join(" ")}`;
+  const replaceDisplay = !c.displayName || c.displayName.includes("@") || c.displayName === "Onbekende klant";
+  if (replaceDisplay) await db.update(customers).set({ displayName: newName, updatedAt: new Date() }).where(eq(customers.id, customerId));
+  await addTimeline(db, {
+    customerId,
+    type: "notitie",
+    title: `Naam ingevuld: ${newName}`,
+    body: "Herkend omdat de achternaam in het e-mailadres van de klant staat. Klopt het niet? Pas de naam aan bij Bewerken.",
+  });
+  return true;
+}

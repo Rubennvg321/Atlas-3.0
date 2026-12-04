@@ -3,9 +3,9 @@ import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb } from "@/db";
-import { appointments, customers, emails, quotes, trajects } from "@/db/schema";
+import { appointments, contactPoints, customers, duplicateCandidates, emails, quotes, trajects } from "@/db/schema";
 import { syncCustomerMails, syncGmail, syncHandledLabels, syncLeadMails, syncSupplierMails, syncWefactMails } from "@/server/integrations/gmail-sync";
-import { processEvent, syncCalendar } from "@/server/integrations/calendar-sync";
+import { processEvent, relinkNamelessAgendaCustomers, syncCalendar } from "@/server/integrations/calendar-sync";
 import { syncWefact } from "@/server/integrations/wefact-sync";
 import { runDaily } from "@/server/daily";
 import { getTrajectFinance } from "@/server/finance";
@@ -312,6 +312,49 @@ describe("Google Agenda", () => {
     await processEvent(db(), { id: "f1", etag: "1", status: "confirmed", summary: "Fam.Brands Kerkstraat 12", colorId: "11", start: { date: "2026-12-10" }, end: { date: "2026-12-11" } }, []);
     const [a] = await db().select().from(appointments);
     expect(a.customerId).toBe(r.customerId);
+  });
+
+  it("adviesgesprek met gast 'bert.hendriksen@…': gekoppeld aan klant Hendriksen, kaart schuift door, e-mailadres opgeslagen", async () => {
+    const r = await intakeLead(db(), lead({ name: "Bert Hendriksen", phone: "0612399990" }), { provider: "handmatig", externalId: uid() });
+    await processEvent(db(), advies("h1", "bert.hendriksen@example.nl", ""), [OWN]);
+    const [a] = await db().select().from(appointments);
+    expect(a.customerId).toBe(r.customerId);
+    expect(a.trajectId).toBe(r.trajectId);
+    expect(await stageOf(r.trajectId!)).toBe("offerte_gepland");
+    expect(await db().select().from(customers)).toHaveLength(1);
+    const cps = await db().select().from(contactPoints).where(eq(contactPoints.customerId, r.customerId));
+    expect(cps.map((c) => c.normalized)).toContain("bert.hendriksen@example.nl");
+  });
+
+  it("achternaam in e-mailadres koppelt niet bij twee klanten met die naam, en niet aan een vervallen traject", async () => {
+    const a1 = await intakeLead(db(), lead({ name: "Bert Hendriksen", phone: "0612399990" }), { provider: "handmatig", externalId: uid() });
+    await changeStage(db(), { trajectId: a1.trajectId!, toStage: "vervallen", source: "manual", lostReason: "geen_reactie" } as never);
+    await processEvent(db(), advies("h2", "bert.hendriksen@example.nl", ""), [OWN]);
+    expect((await db().select().from(appointments))[0].customerId).not.toBe(a1.customerId);
+
+    const b1 = await intakeLead(db(), lead({ name: "Anna Willemsen", phone: "0612399991" }), { provider: "handmatig", externalId: uid() });
+    const b2 = await intakeLead(db(), lead({ name: "Kees Willemsen", phone: "0612399992" }), { provider: "handmatig", externalId: uid() });
+    await processEvent(db(), advies("h3", "willemsen@example.nl", ""), [OWN]);
+    const linked = (await db().select().from(appointments)).find((x) => x.googleEventId === "h3")!.customerId;
+    expect([b1.customerId, b2.customerId]).not.toContain(linked);
+  });
+
+  it("herstel: adviesgesprek dat eerder aan een naamloze klant hing gaat naar de klant met die achternaam, paar bij 'Mogelijk dubbel'", async () => {
+    const r = await intakeLead(db(), lead({ name: "Bert Hendriksen", phone: "0612399990" }), { provider: "handmatig", externalId: uid() });
+    // Zo deed Atlas het vroeger: naamloze klant met alleen het e-mailadres.
+    const old = await intakeLead(db(), lead({ email: "bert.hendriksen@example.nl" }), { provider: "agenda", externalId: "gcal:h4", traject: "none" });
+    await db().insert(appointments).values({
+      customerId: old.customerId, kind: "advies", title: "Advies gesprek Steps&Stairs", status: "gepland", attendeeEmails: ["bert.hendriksen@example.nl"],
+      startsAt: new Date("2026-12-10T10:00:00+01:00"), endsAt: new Date("2026-12-10T11:00:00+01:00"), googleCalendarId: "primary", googleEventId: "h4",
+    });
+    expect(await relinkNamelessAgendaCustomers(db(), new Date("2026-12-04"))).toBe(1);
+    const [a] = await db().select().from(appointments);
+    expect(a.customerId).toBe(r.customerId);
+    expect(await stageOf(r.trajectId!)).toBe("offerte_gepland");
+    const dups = await db().select().from(duplicateCandidates);
+    expect(dups).toHaveLength(1);
+    expect([dups[0].customerAId, dups[0].customerBId].sort()).toEqual([r.customerId, old.customerId].sort());
+    expect(await relinkNamelessAgendaCustomers(db(), new Date("2026-12-04"))).toBe(0);
   });
 
   it("oud adviesgesprek (> 30 dagen) van een onbekende maakt geen nieuwe lead", async () => {

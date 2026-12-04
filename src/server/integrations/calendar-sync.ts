@@ -1,11 +1,11 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { appointments } from "@/db/schema";
+import { appointments, contacts, customers } from "@/db/schema";
 import { classifyEvent, parseLocation, parseMontageTitle, type ParsedAddress } from "@/lib/parsers/calendar";
 import { scoreMatch, type MatchProfile } from "@/lib/matching/score";
 import { splitDutchName, streetKey } from "@/lib/normalize";
 import type { LeadInput } from "@/lib/intake/types";
-import { findCandidateIds, loadProfiles, matchProfile } from "../customers";
+import { addEmailIfMissing, customersByEmailName, findCandidateIds, loadProfiles, matchProfile, recordDuplicate } from "../customers";
 import { intakeLead } from "../intake";
 import { applyStageEvent } from "../automation";
 import { findOpenTraject, createTraject } from "../trajects";
@@ -87,17 +87,28 @@ async function matchMontage(db: DbOrTx, cands: { name: string; street: string | 
 
 /**
  * Adviesgesprek: welke bestaande klant hoort bij deze gasten/dit adres? Maakt zelf
- * geen klant aan. Een uitnodiging naar het e-mailadres van precies één bekende klant,
- * of een locatie die precies het adres van één bekende klant is, telt als zeker.
+ * geen klant aan. Zeker genoeg is:
+ *  - een uitnodiging naar het e-mailadres van precies één bekende klant;
+ *  - een locatie die precies het adres van één bekende klant is;
+ *  - een gast-e-mailadres waarin de achternaam staat van precies één klant met een
+ *    lopend traject ("bert.tiemessen@…" -> Tiemessen). Dat e-mailadres wordt dan bij
+ *    de klant opgeslagen, zodat het voortaan direct herkend wordt.
  */
-async function matchAdvies(db: DbOrTx, emails: string[], address: ParsedAddress | null): Promise<string | null> {
+async function matchAdvies(db: DbOrTx, emails: string[], address: ParsedAddress | null, excludeIds: string[] = []): Promise<string | null> {
   if (!emails.length && !address?.postcode && !address?.street) return null;
-  const m = await matchProfile(db, { emails, phones: [], ...addressProfile(address), names: [] });
+  const m = await matchProfile(db, { emails, phones: [], ...addressProfile(address), names: [] }, { excludeIds });
   if (m.decision === "auto" && m.best) return m.best.customerId;
   // Precies één klant met hetzelfde e-mailadres, of op precies dit adres (postcode + huisnummer +
   // zelfde toevoeging): het gesprek is bij die klant thuis. Anders zou Atlas een naamloze dubbele klant maken.
   if (m.decision === "doubt" && m.doubts.length === 1 && m.doubts[0].result.signals.some((x) => x.key === "email" || x.key === "address"))
     return m.doubts[0].customerId;
+  const byName = await customersByEmailName(db, emails, excludeIds);
+  if (byName.length === 1) {
+    const { customerId, email } = byName[0];
+    if (await addEmailIfMissing(db, customerId, email))
+      await addTimeline(db, { customerId, type: "notitie", title: `E-mailadres ${email} toegevoegd`, body: "Herkend uit de agenda: de achternaam staat in het e-mailadres van de gast." });
+    return customerId;
+  }
   return null;
 }
 
@@ -244,6 +255,7 @@ export async function syncCalendar(db: DbOrTx, cal: CalendarClient): Promise<num
   }
   // Afspraken die eerder zonder klant zijn opgeslagen: is de klant er inmiddels wel?
   n += await relinkUnlinkedAppointments(db);
+  n += await relinkNamelessAgendaCustomers(db);
   return n;
 }
 
@@ -279,6 +291,49 @@ export async function relinkUnlinkedAppointments(db: DbOrTx, now: Date = new Dat
       trajectId = m?.trajectId ?? null;
     }
     if (customerId && (await linkAppointmentToCustomer(db, a.id, customerId, trajectId))) n++;
+  }
+  return n;
+}
+
+/**
+ * Herstel: vóór de herkenning op achternaam-in-e-mailadres maakte Atlas bij een
+ * adviesgesprek met een onbekend e-mailadres een klant zonder naam aan (alleen dat
+ * e-mailadres). Staat de achternaam van precies één klant met een lopend traject in dat
+ * e-mailadres, dan gaat de afspraak naar die klant, en komt het paar bij "Mogelijk dubbel"
+ * zodat je de naamloze klant met één klik kunt samenvoegen. Nooit vanzelf samenvoegen.
+ */
+export async function relinkNamelessAgendaCustomers(db: DbOrTx, now: Date = new Date()): Promise<number> {
+  const rows = await db
+    .select({ appointment: appointments, nameless: customers.id })
+    .from(appointments)
+    .innerJoin(customers, eq(customers.id, appointments.customerId))
+    .where(
+      and(
+        eq(customers.source, "agenda"),
+        isNull(customers.mergedIntoId),
+        isNull(appointments.deletedAt),
+        eq(appointments.kind, "advies"),
+        eq(appointments.status, "gepland"),
+        gt(appointments.endsAt, new Date(now.getTime() - LOOKBACK_DAYS * 86400000)),
+        sql`not exists (select 1 from ${contacts} where ${contacts.customerId} = ${customers.id} and ${contacts.deletedAt} is null)`,
+      ),
+    );
+  let n = 0;
+  for (const { appointment: a, nameless } of rows) {
+    const target = await matchAdvies(db, a.attendeeEmails, parseLocation(a.location), [nameless]);
+    if (!target) continue;
+    const trajectId = await trajectFor(db, target);
+    await db.update(appointments).set({ customerId: target, trajectId, updatedAt: new Date() }).where(eq(appointments.id, a.id));
+    await addTimeline(db, {
+      customerId: target,
+      trajectId,
+      type: "afspraak",
+      title: "Adviesgesprek gekoppeld",
+      body: `${a.startsAt.toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam", dateStyle: "full", timeStyle: a.allDay ? undefined : "short" })}${a.location ? `\n${a.location}` : ""}`,
+    });
+    await applyStageEvent(db, trajectId, "adviesgesprek_gepland", { refType: "appointment", refId: a.googleEventId ?? a.id });
+    await recordDuplicate(db, nameless, target, { score: 50, decision: "doubt", signals: [{ key: "name", points: 50, label: `Achternaam in e-mailadres (${a.attendeeEmails.join(", ")}); adviesgesprek is verplaatst` }] }, "agenda");
+    n++;
   }
   return n;
 }

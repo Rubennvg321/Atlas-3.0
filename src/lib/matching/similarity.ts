@@ -89,3 +89,21 @@ function singleSimilarity(a: string, b: string): number {
   if (ka === kb) return 0.97;
   return Math.max(jaroWinkler(ka, kb), jaroWinkler(plain(a), plain(b))) * 0.95;
 }
+
+/** Minimale lengte van een achternaam om hem in een e-mailadres te herkennen ("Bos" is te kort). */
+const EMAIL_NAME_MIN = 4;
+
+/**
+ * Staat de achternaam in het deel vóór de @ van het e-mailadres?
+ *   "bert.tiemessen@example.nl"  ~ Tiemessen          -> ja
+ *   "vanbeekom1970@example.nl"   ~ van Beekom          -> ja
+ *   "info@example.nl"            ~ Tiemessen          -> nee
+ * Spelvarianten tellen niet mee: alleen de letters zoals ze er staan.
+ */
+export function lastNameInEmail(email: string | null | undefined, name: NameForMatch): boolean {
+  if (!email || !name.lastName) return false;
+  const local = plain(email.split("@")[0] ?? "");
+  if (!local) return false;
+  const parts = splitDoubleName(name.lastName).map(plain);
+  return parts.some((p) => p.length >= EMAIL_NAME_MIN && local.includes(p));
+}

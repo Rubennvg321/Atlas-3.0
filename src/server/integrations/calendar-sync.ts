@@ -22,7 +22,7 @@ import { cfg, getIntegration, upsertIntegration } from "./state";
  * afspraken (vanaf 30 dagen terug) opnieuw in plaats van alleen wijzigingen,
  * zodat afspraken die eerder gemist zijn alsnog worden herkend.
  */
-const RULES_VERSION = 4; // 4: e-mailadressen van gasten bewaren, losse afspraken later alsnog koppelen
+const RULES_VERSION = 5; // 5: "Fam.Naam" zonder spatie en "Montage fam. …" herkennen; adviesgesprek op adres van bekende klant koppelen
 /** Zo ver terug leest Atlas de agenda bij een volledige ronde (voor al uitgevoerde montages). */
 const LOOKBACK_DAYS = 120;
 /** Oudere adviesgesprekken maken geen nieuwe klant/lead meer aan; ze worden alleen gekoppeld. */
@@ -87,14 +87,17 @@ async function matchMontage(db: DbOrTx, cands: { name: string; street: string | 
 
 /**
  * Adviesgesprek: welke bestaande klant hoort bij deze gasten/dit adres? Maakt zelf
- * geen klant aan. Een uitnodiging naar het e-mailadres van precies één bekende klant
- * telt als zeker.
+ * geen klant aan. Een uitnodiging naar het e-mailadres van precies één bekende klant,
+ * of een locatie die precies het adres van één bekende klant is, telt als zeker.
  */
 async function matchAdvies(db: DbOrTx, emails: string[], address: ParsedAddress | null): Promise<string | null> {
   if (!emails.length && !address?.postcode && !address?.street) return null;
   const m = await matchProfile(db, { emails, phones: [], ...addressProfile(address), names: [] });
   if (m.decision === "auto" && m.best) return m.best.customerId;
-  if (m.decision === "doubt" && m.doubts.length === 1 && m.doubts[0].result.signals.some((x) => x.key === "email")) return m.doubts[0].customerId;
+  // Precies één klant met hetzelfde e-mailadres, of op precies dit adres (postcode + huisnummer +
+  // zelfde toevoeging): het gesprek is bij die klant thuis. Anders zou Atlas een naamloze dubbele klant maken.
+  if (m.decision === "doubt" && m.doubts.length === 1 && m.doubts[0].result.signals.some((x) => x.key === "email" || x.key === "address"))
+    return m.doubts[0].customerId;
   return null;
 }
 

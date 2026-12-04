@@ -66,12 +66,18 @@ export function parseLocation(location: string | null): ParsedAddress | null {
   return { street, houseNumber, addition, postcode, city };
 }
 
+/**
+ * Titel van een montage: "Fam. Jansen …", "Familie Jansen …", "Fam.Jansen …" (zonder spatie)
+ * en ook met "Montage" ervoor ("Montage fam. Jansen …").
+ */
+const MONTAGE_TITLE = /^(?:montage\s*[:-]?\s+)?fam(?:ilie)?(?:\.\s*|\s+)(\S.*)$/i;
+
 /** "Fam. van der Berg Dorpsstraat 3a" -> alle mogelijke splitsingen naam | straat. */
 export function parseMontageTitle(summary: string) {
-  const m = summary.trim().match(/^fam(?:ilie)?\.?\s+(.+)$/i);
+  const m = summary.trim().match(MONTAGE_TITLE);
   if (!m) return [];
   // "Fam. Fam. Van huissteden" (dubbel getypt) -> "Van huissteden"
-  let rest = m[1].replace(/^(?:fam(?:ilie)?\.?\s+)+/i, "").replace(/\s+/g, " ").trim();
+  let rest = m[1].replace(/^(?:fam(?:ilie)?(?:\.\s*|\s+))+/i, "").replace(/\s+/g, " ").trim();
   // "Fam. Jansen, Kerkstraat 12" of "Fam. Jansen - Kerkstraat 12": duidelijke scheiding
   const sep = rest.match(/^(.+?)\s*(?:,|\s-\s|\+)\s*(.+)$/);
   if (sep) {
@@ -127,7 +133,7 @@ export function classifyEvent(e: CalendarEventInput, rules: CalendarRules): Cale
   if (colorOk(e.colorId, rules.advies.colorId) && isAdviesTitle(title, rules.advies.titleContains)) {
     return { kind: "advies", emails, address };
   }
-  if (colorOk(e.colorId, rules.montage.colorId) && /^fam(ilie)?\.?\s/i.test(title)) {
+  if (colorOk(e.colorId, rules.montage.colorId) && MONTAGE_TITLE.test(title)) {
     return { kind: "montage", nameCandidates: parseMontageTitle(title), address };
   }
   return { kind: "overig" };

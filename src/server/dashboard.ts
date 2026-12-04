@@ -129,7 +129,7 @@ export async function getUnlinkedAppointments(db: DbOrTx, now: Date = new Date()
       ),
     )
     .orderBy(asc(appointments.startsAt))
-    .limit(50);
+    .limit(200);
   return rows.map((a) => {
     const prefill: Record<string, string> = { appointmentId: a.id };
     if (a.kind === "montage") {

@@ -1,10 +1,10 @@
 import { addDays } from "./montage-days";
 
 /**
- * Reviewverzoek: 2 dagen na de laatste montagedag. Herinnering: 7 dagen na het
+ * Reviewverzoek: 1 dag na de laatste montagedag. Herinnering: 7 dagen na het
  * verzoek als er nog geen review is. Datums als "YYYY-MM-DD" (Nederlandse tijd).
  */
-export const REVIEW_DAYS_AFTER_MONTAGE = 2;
+export const REVIEW_DAYS_AFTER_MONTAGE = 1;
 export const REMINDER_DAYS_AFTER_REQUEST = 7;
 
 export function reviewRequestDue(lastMontageDay: string | null, today: string): boolean {

@@ -18,7 +18,7 @@ function fill(tpl: string, vars: Record<string, string>) {
 /**
  * Dagelijkse controle:
  *  - montage begonnen of al geweest -> "In uitvoering"
- *  - 2 dagen na de laatste montagedag -> reviewverzoek + "Review gestuurd"
+ *  - 1 dag na de laatste montagedag -> reviewverzoek + "Review gestuurd"
  *  - 7 dagen na het verzoek zonder review -> herinnering
  */
 export async function runDaily(db: DbOrTx, gmail: GmailClient | null, now = new Date()): Promise<number> {

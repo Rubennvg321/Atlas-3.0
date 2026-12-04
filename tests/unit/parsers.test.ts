@@ -85,6 +85,16 @@ describe("Google Agenda", () => {
   it("montage met komma is eenduidig", () => {
     expect(parseMontageTitle("Fam. Jansen, Kerkstraat 12")).toEqual([{ name: "Jansen", street: "Kerkstraat", houseNumber: 12, addition: null }]);
   });
+  it("titelvarianten van een montage: zonder spatie na 'Fam.' en met 'Montage' ervoor", () => {
+    const one = [{ name: "Jansen", street: "Kerkstraat", houseNumber: 12, addition: null }];
+    for (const t of ["Fam.Jansen, Kerkstraat 12", "Montage fam. Jansen, Kerkstraat 12", "Montage: Fam. Jansen, Kerkstraat 12", "Familie Jansen, Kerkstraat 12"]) {
+      expect(classifyEvent({ summary: t, colorId: "11", location: null, attendees: [] }, RULES).kind, t).toBe("montage");
+      expect(parseMontageTitle(t), t).toEqual(one);
+    }
+    for (const t of ["Famous Kerkstraat 12", "Familiedag", "Montage Kerkstraat 12"]) {
+      expect(classifyEvent({ summary: t, colorId: "11", location: null, attendees: [] }, RULES).kind, t).toBe("overig");
+    }
+  });
   it("verkeerde kleur of titel = geen klantafspraak", () => {
     expect(classifyEvent({ summary: "Advies gesprek Steps&Stairs", colorId: "9", location: null, attendees: [] }, RULES).kind).toBe("overig");
     expect(classifyEvent({ summary: "Tandarts", colorId: "11", location: null, attendees: [] }, RULES).kind).toBe("overig");

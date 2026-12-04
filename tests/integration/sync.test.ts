@@ -284,6 +284,36 @@ describe("Google Agenda", () => {
     expect(rows[0].trajectId).toBe(r.trajectId);
   });
 
+  it("adviesgesprek op het adres van een bekende klant (zonder of met onbekende gast) wordt aan die klant gekoppeld, geen naamloze dubbele klant", async () => {
+    const r = await intakeLead(db(), lead({ name: "Henk Brands", phone: "0612399999", street: "Kerkstraat", houseNumber: 12, postcode: "6511AB", city: "Nijmegen" }), {
+      provider: "handmatig",
+      externalId: uid(),
+    });
+    await processEvent(db(), { ...advies("a1", "ander@example.nl", "Kerkstraat 12, 6511 AB Nijmegen") }, [OWN]);
+    await processEvent(db(), { ...advies("a2", OWN, "Kerkstraat 12, 6511 AB Nijmegen"), id: "a2" }, [OWN]);
+    const rows = await db().select().from(appointments);
+    expect(rows.map((a) => a.customerId)).toEqual([r.customerId, r.customerId]);
+    expect(await db().select().from(customers)).toHaveLength(1);
+    expect(await stageOf(r.trajectId!)).toBe("offerte_gepland");
+  });
+
+  it("adviesgesprek op een ander huisnummer-toevoeging koppelt niet aan de buren", async () => {
+    const r = await intakeLead(db(), lead({ name: "Henk Brands", phone: "0612399999", street: "Kerkstraat", houseNumber: 12, addition: "A", postcode: "6511AB" }), {
+      provider: "handmatig",
+      externalId: uid(),
+    });
+    await processEvent(db(), advies("b1", "ander@example.nl", "Kerkstraat 12B, 6511 AB Nijmegen"), [OWN]);
+    const [a] = await db().select().from(appointments);
+    expect(a.customerId).not.toBe(r.customerId);
+  });
+
+  it("montage 'Fam.Brands Kerkstraat 12' (zonder spatie) wordt herkend en gekoppeld", async () => {
+    const r = await intakeLead(db(), lead({ name: "Henk Brands", phone: "0612399999", street: "Kerkstraat", houseNumber: 12, postcode: "6511AB" }), { provider: "handmatig", externalId: uid() });
+    await processEvent(db(), { id: "f1", etag: "1", status: "confirmed", summary: "Fam.Brands Kerkstraat 12", colorId: "11", start: { date: "2026-12-10" }, end: { date: "2026-12-11" } }, []);
+    const [a] = await db().select().from(appointments);
+    expect(a.customerId).toBe(r.customerId);
+  });
+
   it("oud adviesgesprek (> 30 dagen) van een onbekende maakt geen nieuwe lead", async () => {
     const ev = { ...advies("old1", "onbekend@example.nl", ""), start: { dateTime: "2026-01-10T10:00:00+01:00" }, end: { dateTime: "2026-01-10T11:00:00+01:00" } };
     await processEvent(db(), ev, []);

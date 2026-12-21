@@ -48,3 +48,19 @@ describe("parseWebsiteForm", () => {
     expect(parseWebsiteForm("Hallo, hierbij de factuur.\nGroet, Piet")).toBeNull();
   });
 });
+
+describe("Meta-leadformulier (Facebook/Instagram via Zapier)", () => {
+  const meta = readFileSync(path.join(__dirname, "../fixtures/meta-lead.txt"), "utf8");
+  it("leest naam, telefoon, e-mail en adres op losse regels", () => {
+    const lead = parseWebsiteForm(meta)!;
+    expect(lead.person).toEqual({ firstName: "Ineke", infix: "van der", lastName: "Berg" });
+    expect(lead.phones).toEqual(["+31612345678"]);
+    expect(lead.emails).toEqual(["ineke.vanderberg@example.nl"]);
+    expect([lead.street, lead.houseNumber, lead.postcode, lead.city]).toEqual(["Kerkstraat", 81, "6511AB", "Nijmegen"]);
+    expect(lead.sourcePage).toBeNull(); // afmeldlink van Zapier wordt niet bewaard
+  });
+  it("de testaanvraag van Meta (dummy data, test@meta.com) is geen lead", () => {
+    expect(parseWebsiteForm(readFileSync(path.join(__dirname, "../fixtures/meta-testlead.txt"), "utf8"))).toBeNull();
+    expect(parseWebsiteForm("Naam:\n\nTelefoon:\n\nE-mail: test@meta.com\n")).toBeNull();
+  });
+});

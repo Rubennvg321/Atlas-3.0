@@ -31,7 +31,7 @@ Adres zoeken via Google bij adresvelden (sleutel in Koppelingen → Adres zoeken
 
 ## 6. Gmail
 *"Ik wil iets aanpassen aan hoe Atlas mail verwerkt."*
-Aanvraagmails → lead + label "Atlas/Lead", label "Behandeld" zodra er een afspraak staat, orderbevestigingen PPC/fedi, "offerte online geaccepteerd", klantmail.
+Aanvraagmails (websiteformulier én Facebook/Instagram-leads via Zapier, afzender zapiermail.com) → lead + label "Atlas/Lead", label "Behandeld" zodra er een afspraak staat, orderbevestigingen PPC/fedi, "offerte online geaccepteerd", klantmail.
 `src/server/integrations/gmail-sync.ts`, `gmail-client.ts`, `src/lib/intake/website-form.ts`, `src/lib/parsers/`,
 `src/lib/mime.ts`, `src/server/pdf.ts`
 

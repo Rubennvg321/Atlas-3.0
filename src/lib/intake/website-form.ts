@@ -27,6 +27,10 @@ const LABELS: Record<string, keyof RawForm> = {
   telefoonnummer: "phone",
   telefoon: "phone",
   adres: "address",
+  // Meta-leadformulier (via Zapier): adres, postcode en woonplaats op aparte regels
+  postcode: "address",
+  woonplaats: "address",
+  plaats: "address",
   "hoe ben je bij steps&stairs terecht gekomen?": "referral",
   "hoe ben je bij steps & stairs terecht gekomen?": "referral",
   "hoe ben je bij ons terecht gekomen?": "referral",
@@ -69,10 +73,11 @@ export function parseWebsiteForm(body: string): LeadInput | null {
   for (const line of lines) {
     if (inFooter) {
       const url = line.match(/https?:\/\/\S+/);
-      if (url && !sourcePage) sourcePage = url[0];
+      // De afmeldlink van Zapier (met geheime code) is geen bronpagina: niet bewaren.
+      if (url && !sourcePage && !/zapier/i.test(url[0])) sourcePage = url[0];
       continue; // IP-adres en overige footer negeren
     }
-    if (line === "---" || line === "--") {
+    if (/^-{2,}$/.test(line)) {
       inFooter = true;
       current = null;
       continue;
@@ -96,6 +101,8 @@ export function parseWebsiteForm(body: string): LeadInput | null {
   const emailText = raw.email.join(" ").trim();
   const phoneText = raw.phone.join(" ").trim();
   if (!name && !emailText && !phoneText) return null;
+  // Testaanvraag van Meta ("test lead: dummy data", e-mail test@meta.com): geen echte klant.
+  if (/test lead|dummy data/i.test(body) || /^test@meta\.com$/i.test(emailText)) return null;
 
   // Adres: eerste regel straat (+ nummer), regel met postcode = postcode + plaats.
   let street: string | null = null;

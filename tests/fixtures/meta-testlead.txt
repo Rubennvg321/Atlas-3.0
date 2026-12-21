@@ -1,0 +1,17 @@
+Nieuwe aanvraag gratis advies aan huis via het Meta-leadformulier.
+
+Naam: <test lead: dummy data for volledige_naam>
+
+Telefoon: <test lead: dummy data for telefoonnummer>
+
+E-mail: test@meta.com
+
+Adres: <test lead: dummy data for straatnaam_en_nummer>
+
+Postcode: <test lead: dummy data for postcode>
+
+Woonplaats: <test lead: dummy data for plaats>
+
+---------------------------------------------------------------------------
+
+Visit this link to stop these emails: https://zapier.example.nl/manage/zaps/1/stop/?check=abc

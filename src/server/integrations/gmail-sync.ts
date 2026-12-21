@@ -44,7 +44,7 @@ export async function syncHandledLabels(db: DbOrTx, gmail: GmailClient): Promise
     select i.external_id
       from ${inboundItems} i
       join ${customers} c on c.id = i.customer_id
-     where i.provider = 'website' and i.external_id like 'gmail:%' and i.status = 'done'
+     where i.provider in ('website', 'meta') and i.external_id like 'gmail:%' and i.status = 'done'
        and not exists (select 1 from ${inboundItems} h where h.provider = 'gmail-behandeld' and h.external_id = i.external_id)
        and exists (
          select 1 from ${appointments} a
@@ -68,7 +68,7 @@ export async function syncHandledLabels(db: DbOrTx, gmail: GmailClient): Promise
   return n;
 }
 
-/** 1. Aanvraagmails van het websiteformulier -> lead, label en archiveren. */
+/** 1. Aanvraagmails (websiteformulier, Facebook/Instagram via Zapier) -> lead, label en archiveren. */
 export async function syncLeadMails(db: DbOrTx, gmail: GmailClient): Promise<number> {
   const s = await getSetting(db, "intakeFilters");
   const doneLabel = await gmail.ensureLabel(s.processedLabel);
@@ -83,9 +83,10 @@ export async function syncLeadMails(db: DbOrTx, gmail: GmailClient): Promise<num
         await gmail.modify(id, [badLabel], []);
         continue;
       }
+      if (rule.referral && !lead.referral) lead.referral = rule.referral;
       // intakeLead is idempotent op het message-id: opnieuw verwerken geeft hetzelfde resultaat.
       const r = await intakeLead(db, lead, {
-        provider: "website",
+        provider: rule.provider ?? "website",
         externalId: `gmail:${id}`,
         occurredAt: m.internalDate ? new Date(Number(m.internalDate)) : undefined,
       });

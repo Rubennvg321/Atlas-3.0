@@ -112,6 +112,7 @@ export async function intakeLead(db: DB | DbOrTx, lead: LeadInput, opts: IntakeO
 
     const providerLabel: Record<string, string> = {
       website: "Nieuwe aanvraag via website",
+      meta: "Nieuwe aanvraag via Facebook/Instagram",
       handmatig: "Handmatig ingevoerd",
       import: "Geïmporteerd",
       agenda: "Herkend uit agenda",

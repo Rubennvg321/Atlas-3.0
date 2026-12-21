@@ -42,6 +42,28 @@ describe("Gmail: aanvraagmails", () => {
     expect(await syncLeadMails(db(), g)).toBe(0);
   });
 
+  it("Facebook/Instagram-lead (Zapier-mail) wordt een lead met bron Facebook/Instagram; de testaanvraag van Meta niet", async () => {
+    await setSetting(db(), "intakeFilters", DEFAULT_SETTINGS.intakeFilters);
+    const META = readFileSync(path.join(__dirname, "../fixtures/meta-lead.txt"), "utf8");
+    const TEST = readFileSync(path.join(__dirname, "../fixtures/meta-testlead.txt"), "utf8");
+    const subject = "Nieuwe lead via Facebook/Instagram: gratis advies aan huis";
+    const g = fakeGmail([
+      { id: "f1", from: "no-reply.abc@zapiermail.com", subject, body: META },
+      { id: "f2", from: "no-reply.abc@zapiermail.com", subject, body: TEST },
+    ]);
+    expect(await syncLeadMails(db(), g)).toBe(1);
+    const [c] = await db().select().from(customers);
+    expect(c.displayName).toBe("Ineke van der Berg");
+    expect([c.street, c.houseNumber, c.postcode, c.city]).toEqual(["Kerkstraat", 81, "6511AB", "Nijmegen"]);
+    const [t] = await db().select().from(trajects);
+    expect(t.stage).toBe("lead");
+    expect(t.source).toBe("meta");
+    expect(t.referral).toBe("Facebook/Instagram");
+    expect(g.mails[0].labels).not.toContain("INBOX");
+    expect(g.mails[1].labels).toContain("INBOX"); // testaanvraag: label 'niet herkend', blijft staan
+    expect(await syncLeadMails(db(), g)).toBe(0);
+  });
+
   it("KLAAR-criterium: storing halverwege (archiveren mislukt) -> opnieuw draaien geeft geen dubbele lead en archiveert alsnog", async () => {
     const g = fakeGmail([leadMail("m1")]);
     g.failNextModify();

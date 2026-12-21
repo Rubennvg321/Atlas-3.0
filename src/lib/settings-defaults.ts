@@ -4,7 +4,11 @@ export const DEFAULT_SETTINGS = {
   matching: DEFAULT_MATCH_SETTINGS,
   /** Herkenning van aanvraagmails (fase 2). */
   intakeFilters: {
-    rules: [{ from: "info@stepsandstairs.nl", subjectContains: "Aanvraag website", parser: "website-form" }],
+    rules: [
+      { from: "info@stepsandstairs.nl", subjectContains: "Aanvraag website", parser: "website-form", provider: "website", referral: null },
+      // Leadformulier op Facebook/Instagram, via Zapier doorgestuurd als mail.
+      { from: "zapiermail.com", subjectContains: "Nieuwe lead via Facebook", parser: "website-form", provider: "meta", referral: "Facebook/Instagram" },
+    ] as { from: string; subjectContains: string; parser: string; provider?: string; referral?: string | null }[],
     /** Label voor verwerkte aanvragen; de mail wordt daarna gearchiveerd. */
     processedLabel: "Atlas/Lead",
     unrecognizedLabel: "Atlas/Niet herkend",

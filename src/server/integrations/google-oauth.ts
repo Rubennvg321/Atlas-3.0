@@ -8,7 +8,11 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/calendar.events",
+  // Reviews van het Google-bedrijfsprofiel lezen
+  "https://www.googleapis.com/auth/business.manage",
 ];
+
+export const BUSINESS_SCOPE = "https://www.googleapis.com/auth/business.manage";
 
 export interface GoogleTokens {
   access_token: string;
@@ -57,21 +61,21 @@ export async function exchangeCode(db: DbOrTx, code: string) {
   };
   await upsertIntegration(db, "google", { account: info.email ?? null, status: "gekoppeld", encryptedTokens: encryptJson(tokens), lastError: null });
   // Synchronisaties direct laten starten
-  for (const p of ["gmail", "google_calendar"] as const) await upsertIntegration(db, p, { status: "gekoppeld", config: { nextRunAt: new Date().toISOString() } });
+  for (const p of ["gmail", "google_calendar", "google_reviews"] as const) await upsertIntegration(db, p, { status: "gekoppeld", config: { nextRunAt: new Date().toISOString() } });
   return info.email ?? null;
 }
 
 /** Geldig access token; ververst automatisch met het refresh token. */
-export async function getAccessToken(db: DbOrTx): Promise<{ token: string; account: string | null }> {
+export async function getAccessToken(db: DbOrTx): Promise<{ token: string; account: string | null; scope: string }> {
   const row = await getIntegration(db, "google");
   if (!row?.encryptedTokens) throw new Error("Google is nog niet gekoppeld. Ga naar Koppelingen en klik op 'Koppelen met Google'.");
   const t = decryptJson<GoogleTokens>(row.encryptedTokens);
-  if (t.expires_at - 60_000 > Date.now()) return { token: t.access_token, account: row.account };
+  if (t.expires_at - 60_000 > Date.now()) return { token: t.access_token, account: row.account, scope: t.scope ?? "" };
   try {
     const r = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh_token });
     const next: GoogleTokens = { ...t, access_token: String(r.access_token), expires_at: Date.now() + Number(r.expires_in) * 1000 };
     await upsertIntegration(db, "google", { encryptedTokens: encryptJson(next), status: "gekoppeld" });
-    return { token: next.access_token, account: row.account };
+    return { token: next.access_token, account: row.account, scope: next.scope ?? "" };
   } catch (e) {
     await upsertIntegration(db, "google", { status: "verlopen", lastError: "De koppeling met Google is verlopen. Koppel opnieuw.", lastErrorAt: new Date() });
     throw e;

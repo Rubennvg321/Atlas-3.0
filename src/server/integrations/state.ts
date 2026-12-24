@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { integrations, syncRuns } from "@/db/schema";
 
-/** Koppelingen: google (tokens), gmail, google_calendar, wefact, dagelijks, google_maps (adres zoeken). */
-export type Provider = "google" | "gmail" | "google_calendar" | "wefact" | "dagelijks" | "push" | "google_maps";
+/** Koppelingen: google (tokens), gmail, google_calendar, google_reviews, wefact, dagelijks, google_maps (adres zoeken). */
+export type Provider = "google" | "gmail" | "google_calendar" | "google_reviews" | "wefact" | "dagelijks" | "push" | "google_maps";
 
 export interface IntegrationConfig {
   nextRunAt?: string;
@@ -36,6 +36,11 @@ export function backoffMinutes(failures: number) {
 export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/invalid_grant|Token has been expired|revoked/i.test(msg)) return "De koppeling met Google is verlopen of ingetrokken. Koppel Google opnieuw via Koppelingen.";
+  if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(msg)) {
+    const api = msg.match(/(My Business [A-Za-z ]+API|Google My Business API)/)?.[1];
+    return `Deze Google-API staat nog uit${api ? ` (${api})` : ""}. Zet hem aan in Google Cloud (APIs & Services → Library); Atlas probeert het daarna vanzelf opnieuw.`;
+  }
+  if (/business\.manage|reviews opnieuw koppelen/i.test(msg)) return "Atlas mag de Google-reviews nog niet lezen. Klik bij Google op 'Opnieuw koppelen' en geef ook toestemming voor het bedrijfsprofiel.";
   if (/insufficient|PERMISSION_DENIED|403/i.test(msg)) return "Atlas heeft niet genoeg rechten. Koppel opnieuw en geef alle gevraagde toestemmingen.";
   if (/ip.*(not|niet).*(allowed|toegestaan)|whitelist/i.test(msg)) return "WeFact weigert de verbinding: controleer of IP-adres 51.15.84.246 op de whitelist staat.";
   if (/api.?key|ongeldige.*sleutel|authentication/i.test(msg)) return "De WeFact API-sleutel klopt niet. Vul hem opnieuw in via Koppelingen.";

@@ -648,3 +648,32 @@ export const trajectSpecs = pgTable(
     check("traject_specs_wangen_chk", sql`${t.wangen} between 0 and 2`),
   ],
 );
+
+/**
+ * Reviews van het Google-bedrijfsprofiel. Atlas koppelt een review aan het traject
+ * waarvoor een reviewverzoek liep (automatisch op achternaam, anders met de hand
+ * onder Taken). Uniek op de review-id van Google, dus opnieuw ophalen is veilig.
+ */
+export const googleReviews = pgTable(
+  "google_reviews",
+  {
+    id: id(),
+    googleReviewId: text("google_review_id").notNull(),
+    reviewerName: text("reviewer_name"),
+    starRating: integer("star_rating"),
+    comment: text("comment"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull(),
+    customerId: uuid("customer_id").references(() => customers.id),
+    trajectId: uuid("traject_id").references(() => trajects.id),
+    linkSource: text("link_source"), // automatisch | handmatig
+    /** "Hoort niet bij een klant": niet meer tonen onder Taken. */
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("google_reviews_review_uq").on(t.googleReviewId),
+    index("google_reviews_traject_idx").on(t.trajectId),
+    check("google_reviews_link_source_chk", sql`${t.linkSource} is null or ${t.linkSource} in ('automatisch','handmatig')`),
+  ],
+);

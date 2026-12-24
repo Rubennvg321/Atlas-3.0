@@ -9,6 +9,9 @@ import { syncGmail } from "../server/integrations/gmail-sync";
 import { syncCalendar } from "../server/integrations/calendar-sync";
 import { syncWefact } from "../server/integrations/wefact-sync";
 import { runDaily } from "../server/daily";
+import { liveBusiness } from "../server/integrations/business-client";
+import { syncReviews } from "../server/integrations/review-sync";
+import { BUSINESS_SCOPE } from "../server/integrations/google-oauth";
 import { decrypt } from "../server/crypto";
 import { getIntegration, isDue, runTracked, type Provider } from "../server/integrations/state";
 import { deliverPending, liveSender } from "../server/notify";
@@ -23,7 +26,7 @@ import { refreshQuoteSpecs } from "../server/traject-specs";
  * Alles is idempotent, dus een herstart of dubbele run kan geen kwaad.
  */
 const WORKER_ID = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-const INTERVALS: Record<Exclude<Provider, "google" | "push" | "google_maps">, number> = { gmail: 2, google_calendar: 2, wefact: 15, dagelijks: 60 };
+const INTERVALS: Record<Exclude<Provider, "google" | "push" | "google_maps">, number> = { gmail: 2, google_calendar: 2, google_reviews: 30, wefact: 15, dagelijks: 60 };
 
 async function tick() {
   const db = getDb();
@@ -49,6 +52,13 @@ async function tick() {
       await runTracked(db, "google_calendar", "incremental", INTERVALS.google_calendar, async () => {
         const { token, account } = await getAccessToken(db);
         return syncCalendar(db, liveCalendar(token, account));
+      });
+    }
+    if (googleOk && isDue(await getIntegration(db, "google_reviews"))) {
+      await runTracked(db, "google_reviews", "incremental", INTERVALS.google_reviews, async () => {
+        const { token, scope } = await getAccessToken(db);
+        if (!scope.split(" ").includes(BUSINESS_SCOPE)) throw new Error("Geen toestemming voor business.manage: reviews opnieuw koppelen");
+        return syncReviews(db, liveBusiness(token));
       });
     }
     const wefact = await getIntegration(db, "wefact");

@@ -85,6 +85,13 @@
       "when": 1796311512412,
       "tag": "0011_trap_kenmerken",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798109352699,
+      "tag": "0012_google_reviews",
+      "breakpoints": true
     }
   ]
 }

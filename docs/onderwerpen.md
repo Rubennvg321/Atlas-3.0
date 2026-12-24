@@ -42,8 +42,11 @@ Gele adviesgesprekken, rode montages, afspraak aanmaken vanuit Atlas (nog te bou
 
 ## 8. Reviews
 *"Ik wil iets aanpassen aan de reviewverzoeken."*
-Verzoek 1 dag na de laatste montagedag, herinnering na 7 dagen, teksten, later Google Business-reviews ophalen.
-`src/server/daily.ts`, `src/lib/review-schedule.ts`, Koppelingen → Reviewverzoeken
+Verzoek 1 dag na de laatste montagedag, herinnering na 7 dagen, teksten.
+Google-reviews ophalen (elk half uur, Google Business Profile API, scope `business.manage`): zekere match op achternaam →
+"Review ontvangen" (geen herinnering meer), anders onder Taken → "Google-reviews te koppelen".
+`src/server/daily.ts`, `src/lib/review-schedule.ts`, `src/lib/review-match.ts`, `src/server/integrations/review-sync.ts`,
+`business-client.ts`, Koppelingen → Reviewverzoeken
 
 ## 9. WeFact
 *"Ik wil iets aanpassen aan de koppeling met WeFact."*

@@ -9,6 +9,9 @@ import { unlinkedPurchases } from "@/server/purchases";
 import { LinkPurchaseForm } from "@/components/link-purchase";
 import { LinkQuoteToTraject } from "@/components/link-quote";
 import { unlinkedQuotes } from "@/server/integrations/wefact-sync";
+import { reviewTrajectOptions, unlinkedReviews } from "@/server/integrations/review-sync";
+import { LinkReviewForm } from "@/components/link-review";
+import { starText } from "@/lib/review-match";
 
 export const metadata = { title: "Taken" };
 
@@ -17,6 +20,7 @@ export default async function TasksPage() {
   const [rows, idle, stages, unlinked] = await Promise.all([getMyTasks(db), trajectsWithoutAction(db), getStages(db), unlinkedPurchases(db)]);
   const looseQuotes = await unlinkedQuotes(db);
   const allOpen = await openTrajectOptions(db);
+  const [looseReviews, reviewOptions] = await Promise.all([unlinkedReviews(db), reviewTrajectOptions(db)]);
   const today = isoDay(new Date());
   const weekEnd = isoDay(new Date(Date.now() + 7 * 86400000));
   const groups = {
@@ -61,6 +65,26 @@ export default async function TasksPage() {
                   {q.amountExcl ? ` · ${euro(q.amountExcl)} excl. btw` : ""} · {q.status}
                 </p>
                 <LinkQuoteToTraject quoteId={q.id} options={allOpen} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {looseReviews.length > 0 && (
+        <Card title={`Google-reviews te koppelen (${looseReviews.length})`} className="border-sky-200">
+          <p className="mb-2 text-xs text-stone-500">
+            Atlas kon deze reviews niet met zekerheid aan een klant koppelen (Google geeft alleen de naam die de klant daar gebruikt). Kies het traject;
+            de kaart gaat dan naar &lsquo;Review ontvangen&rsquo; en er gaat geen herinnering meer uit.
+          </p>
+          <ul className="space-y-3">
+            {looseReviews.map((r) => (
+              <li key={r.id} className="text-sm">
+                <p>
+                  <strong>{r.reviewerName ?? "Anoniem"}</strong> <span className="text-amber-500">{starText(r.starRating)}</span>
+                  <span className="text-stone-500"> · {r.reviewedAt.toLocaleDateString("nl-NL", { timeZone: "Europe/Amsterdam", day: "numeric", month: "long" })}</span>
+                </p>
+                {r.comment && <p className="line-clamp-2 text-xs text-stone-600">{r.comment}</p>}
+                <LinkReviewForm reviewId={r.id} options={reviewOptions} suggested={r.suggestedTrajectId} />
               </li>
             ))}
           </ul>

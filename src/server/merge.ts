@@ -8,6 +8,7 @@ import {
   customers,
   duplicateCandidates,
   emails,
+  googleReviews,
   inboundItems,
   notes,
   quotes,
@@ -31,6 +32,7 @@ const LINKED = {
   quotes,
   emails,
   inbound_items: inboundItems,
+  google_reviews: googleReviews,
 } as const;
 type LinkedName = keyof typeof LINKED;
 

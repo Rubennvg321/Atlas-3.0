@@ -32,6 +32,7 @@ import { livePlaces } from "@/server/integrations/places-client";
 import type { AddressFields, AddressSuggestion } from "@/lib/places";
 import { audit } from "@/server/timeline";
 import { linkAppointmentToCustomer } from "@/server/integrations/calendar-sync";
+import { dismissReview, linkReview } from "@/server/integrations/review-sync";
 
 export type ActionResult<T = unknown> = { ok: true; data?: T } | { ok: false; error: string; conflict?: boolean };
 
@@ -512,6 +513,25 @@ export async function linkPurchaseAction(_prev: ActionResult | null, fd: FormDat
   return res.ok ? { ok: true } : res;
 }
 
+export async function linkReviewAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  const user = await requireUser();
+  const reviewId = str(fd, "reviewId");
+  const trajectId = str(fd, "trajectId");
+  if (!reviewId || !trajectId) return { ok: false, error: "Kies eerst het traject." };
+  const res = await run(() => linkReview(getDb(), reviewId, trajectId, "handmatig", user.id));
+  revalidatePath("/taken");
+  revalidatePath("/bord");
+  revalidatePath(`/trajecten/${trajectId}`);
+  return res.ok ? { ok: true } : res;
+}
+
+export async function dismissReviewAction(reviewId: string): Promise<ActionResult> {
+  const user = await requireUser();
+  const res = await run(() => dismissReview(getDb(), reviewId, user.id));
+  revalidatePath("/taken");
+  return res.ok ? { ok: true } : res;
+}
+
 export async function decideProposalAction(proposalId: string, accept: boolean, trajectId: string): Promise<ActionResult> {
   const user = await requireUser();
   const res = await run(() => decideProposal(getDb(), proposalId, accept, user.id));
@@ -600,7 +620,7 @@ export async function addressDetailsAction(placeId: string, sessionToken: string
 export async function retrySyncAction(provider: string) {
   await requireUser();
   const p = provider as Provider;
-  if (!["gmail", "google_calendar", "wefact", "dagelijks"].includes(p)) return;
+  if (!["gmail", "google_calendar", "google_reviews", "wefact", "dagelijks"].includes(p)) return;
   const row = await getIntegration(getDb(), p);
   await upsertIntegration(getDb(), p, { config: { ...cfg(row), nextRunAt: new Date().toISOString(), failures: 0 } });
   revalidatePath("/koppelingen");
@@ -609,7 +629,7 @@ export async function retrySyncAction(provider: string) {
 export async function disconnectAction(provider: "google" | "wefact" | "google_maps") {
   const user = await requireUser();
   await upsertIntegration(getDb(), provider, { encryptedTokens: null, status: "niet_gekoppeld", account: null });
-  if (provider === "google") for (const p of ["gmail", "google_calendar"] as const) await upsertIntegration(getDb(), p, { status: "niet_gekoppeld" });
+  if (provider === "google") for (const p of ["gmail", "google_calendar", "google_reviews"] as const) await upsertIntegration(getDb(), p, { status: "niet_gekoppeld" });
   await audit(getDb(), user.id, "disconnect", "integration", provider);
   revalidatePath("/koppelingen");
 }

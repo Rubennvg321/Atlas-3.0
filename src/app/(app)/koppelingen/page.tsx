@@ -22,7 +22,7 @@ function Status({ s }: { s: string | undefined }) {
   return <Badge className={v.cls}>{v.label}</Badge>;
 }
 
-async function SyncLine({ provider, label }: { provider: "gmail" | "google_calendar" | "wefact" | "dagelijks"; label: string }) {
+async function SyncLine({ provider, label }: { provider: "gmail" | "google_calendar" | "google_reviews" | "wefact" | "dagelijks"; label: string }) {
   const db = getDb();
   const row = await getIntegration(db, provider);
   const [last] = await db.select().from(syncRuns).where(eq(syncRuns.provider, provider)).orderBy(desc(syncRuns.startedAt)).limit(1);
@@ -58,7 +58,7 @@ export default async function KoppelingenPage({ searchParams }: { searchParams: 
         {googleConnected ? (
           <p className="mb-2 text-sm text-stone-600">Gekoppeld met {google?.account}.</p>
         ) : (
-          <p className="mb-2 text-sm text-stone-600">Geef Atlas toegang tot je mail en agenda. Atlas leest alleen wat nodig is en verstuurt alleen reviewverzoeken.</p>
+          <p className="mb-2 text-sm text-stone-600">Geef Atlas toegang tot je mail en agenda. Atlas leest alleen wat nodig is (ook de reviews van je bedrijfsprofiel) en verstuurt alleen reviewverzoeken.</p>
         )}
         <a href="/api/koppelingen/google/start" className="inline-block rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-stone-700">
           {googleConnected ? "Opnieuw koppelen" : "Koppelen met Google"}
@@ -67,6 +67,7 @@ export default async function KoppelingenPage({ searchParams }: { searchParams: 
           <div className="mt-4">
             <SyncLine provider="gmail" label="Gmail (aanvragen, orderbevestigingen, geaccepteerde offertes, klantmail) · elke 2 minuten" />
             <SyncLine provider="google_calendar" label="Google Agenda (adviesgesprekken en montages) · elke 2 minuten" />
+            <SyncLine provider="google_reviews" label="Google-reviews (klant op 'Review ontvangen', geen herinnering meer) · elk half uur" />
           </div>
         )}
       </Card>
